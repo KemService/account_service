@@ -79,12 +79,10 @@ func (s *Service) SocialLogin(ctx context.Context, provider, token, displayName 
 func (s *Service) createSocial(ctx context.Context, provider, subject, displayName, email string) (player.Player, Tokens, error) {
 	var p player.Player
 	var tokens Tokens
-	random, err := security.NewToken()
+	username, err := randomUsername()
 	if err != nil {
 		return p, tokens, err
 	}
-	// Lấy phần hex của băm để hợp bộ ký tự username.
-	username := "user_" + security.HashToken(random)[:16]
 	err = s.db.InTx(ctx, func(ctx context.Context) error {
 		if p, err = s.players.Create(ctx, username, displayName, email); err != nil {
 			return err
@@ -96,6 +94,16 @@ func (s *Service) createSocial(ctx context.Context, provider, subject, displayNa
 		return err
 	})
 	return p, tokens, err
+}
+
+// randomUsername sinh username cho tài khoản tạo không kèm tên đăng nhập.
+func randomUsername() (string, error) {
+	random, err := security.NewToken()
+	if err != nil {
+		return "", err
+	}
+	// Lấy phần hex của băm để hợp bộ ký tự username.
+	return "user_" + security.HashToken(random)[:16], nil
 }
 
 // cleanName đưa tên do provider trả về vào giới hạn của display_name.
@@ -117,9 +125,12 @@ func (s *Service) Identities(ctx context.Context, playerID string) (Identities, 
 	methods, err := s.store.methods(ctx, playerID, false)
 	out := Identities{Providers: []string{}}
 	for _, m := range methods {
-		if m == providerPassword {
+		switch m {
+		case providerPassword:
 			out.HasPassword = true
-		} else {
+		case providerGuest:
+			out.IsGuest = true
+		default:
 			out.Providers = append(out.Providers, m)
 		}
 	}
@@ -146,7 +157,13 @@ func (s *Service) Link(ctx context.Context, playerID, provider, token, password 
 	if owner != "" {
 		return errIdentityInUse
 	}
-	return s.store.addIdentity(ctx, playerID, provider, identity.Subject)
+	return s.db.InTx(ctx, func(ctx context.Context) error {
+		if err := s.store.addIdentity(ctx, playerID, provider, identity.Subject); err != nil {
+			return err
+		}
+		// Khách liên kết xong là tài khoản thường; với tài khoản thường thì không đổi gì.
+		return s.upgradeGuest(ctx, playerID, "")
+	})
 }
 
 // Unlink gỡ liên kết, trừ khi đó là cách đăng nhập duy nhất.

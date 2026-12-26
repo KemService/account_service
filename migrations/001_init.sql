@@ -6,6 +6,8 @@ CREATE TABLE players (
     created_at   timestamptz NOT NULL DEFAULT now(),
     -- Thời điểm bị lưu trữ do người chơi yêu cầu xóa; NULL là đang hoạt động.
     archived_at  timestamptz,
+    -- Tài khoản khách: chỉ đăng nhập bằng guest token, chưa đặt mật khẩu hay liên kết mạng xã hội.
+    is_guest     boolean NOT NULL DEFAULT false,
     CONSTRAINT players_username_format CHECK (username ~ '^[a-z0-9_.]{3,32}$')
 );
 CREATE UNIQUE INDEX players_username_uq ON players (username);
@@ -147,3 +149,12 @@ CREATE TABLE service_keys (
     created_at  timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX service_keys_created_idx ON service_keys (created_at DESC, id);
+
+-- Cấu hình đổi được trên trang Admin; luôn đúng một dòng.
+CREATE TABLE app_settings (
+    id                   boolean PRIMARY KEY DEFAULT true CHECK (id),
+    guest_login_enabled  boolean NOT NULL DEFAULT false,
+    account_archive_days integer NOT NULL DEFAULT 30 CHECK (account_archive_days BETWEEN 1 AND 3650),
+    updated_at           timestamptz NOT NULL DEFAULT now()
+);
+INSERT INTO app_settings DEFAULT VALUES;

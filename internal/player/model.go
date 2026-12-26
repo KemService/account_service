@@ -13,6 +13,8 @@ type Player struct {
 	DisplayName string    `json:"display_name"`
 	Email       string    `json:"email"`
 	CreatedAt   time.Time `json:"created_at"`
+	// IsGuest là tài khoản chỉ đăng nhập bằng guest token.
+	IsGuest bool `json:"is_guest"`
 	// ArchivedAt là lúc bị lưu trữ do người chơi yêu cầu xóa; nil là đang hoạt động.
 	ArchivedAt *time.Time `json:"-"`
 }
@@ -35,6 +37,8 @@ type Filter struct {
 	Archived *bool      // chỉ tài khoản lưu trữ, hoặc chỉ tài khoản đang hoạt động
 	// Deletable chỉ lấy tài khoản lưu trữ đủ lâu để xóa hẳn.
 	Deletable bool
+	// Guest chỉ lấy tài khoản khách.
+	Guest bool
 }
 
 // Profile là phần người chơi tự sửa; trường nil giữ nguyên.

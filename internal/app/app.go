@@ -25,6 +25,7 @@ import (
 	"github.com/KemService/account_service/internal/platform/ratelimit"
 	"github.com/KemService/account_service/internal/player"
 	"github.com/KemService/account_service/internal/servicekey"
+	"github.com/KemService/account_service/internal/settings"
 	"github.com/KemService/account_service/internal/social"
 	"github.com/KemService/account_service/internal/verify"
 	"github.com/KemService/account_service/migrations"
@@ -41,12 +42,13 @@ type Handlers struct {
 func Build(ctx context.Context, cfg *config.Config, db *postgres.DB) (Handlers, error) {
 	limiter := ratelimit.New()
 	auditLog := audit.NewService(db)
-	players := player.NewService(db, cfg.ArchiveRetention)
+	appSettings := settings.NewService(db)
+	players := player.NewService(db, appSettings)
 	games := game.NewService(db)
 	bans := ban.NewService(db)
 	keys := servicekey.NewService(db)
 	identities := social.NewService(db, cfg.SecretsKey, cfg.OutboundHTTP)
-	sessions, err := auth.NewService(db, players, bans, identities, limiter, auth.Options{
+	sessions, err := auth.NewService(db, players, bans, identities, appSettings, limiter, auth.Options{
 		AccessTTL: cfg.AccessTTL, RefreshTTL: cfg.RefreshTTL,
 		MaxFailures: cfg.LoginMaxFailures, Window: cfg.LoginWindow, IPPerMinute: cfg.IPPerMinute,
 		PublicURL: cfg.PublicAPIURL,
@@ -78,6 +80,7 @@ func Build(ctx context.Context, cfg *config.Config, db *postgres.DB) (Handlers, 
 	auditLog.RegisterAdmin(api, admins)
 	keys.RegisterAdmin(api, admins, auditLog)
 	identities.RegisterAdmin(api, admins, auditLog)
+	appSettings.RegisterAdmin(api, admins, auditLog)
 	api.HandleFunc("GET /api/admin/api-urls", admins.Read(func(w http.ResponseWriter, r *http.Request) {
 		httpx.OK(w, map[string]string{"public_url": cfg.PublicAPIURL, "internal_url": cfg.InternalAPIURL})
 	}))

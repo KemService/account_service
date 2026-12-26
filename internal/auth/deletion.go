@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"errors"
+	"slices"
 
 	"github.com/KemService/account_service/internal/platform/fault"
 	"github.com/KemService/account_service/internal/platform/security"
@@ -17,6 +18,8 @@ type DeletionRequest struct {
 	Token           string `json:"token"`
 	// AuthorizationCode là mã mới của Apple, dùng để thu hồi token.
 	AuthorizationCode string `json:"authorization_code"`
+	// GuestToken xác nhận tài khoản khách.
+	GuestToken string `json:"guest_token"`
 }
 
 // DeletionResult là mốc thời gian lưu trữ. AppleRevoked cho biết đã thu hồi token Apple.
@@ -36,6 +39,21 @@ func (s *Service) RequestDeletion(ctx context.Context, playerID string, req Dele
 	}
 	hash, err := s.store.passwordHash(ctx, playerID)
 	if err != nil {
+		return result, err
+	}
+	methods, err := s.store.methods(ctx, playerID, false)
+	if err != nil {
+		return result, err
+	}
+	if slices.Contains(methods, providerGuest) {
+		owner, err := s.store.playerByIdentity(ctx, providerGuest, security.HashToken(req.GuestToken))
+		if err != nil {
+			return result, err
+		}
+		if owner != playerID {
+			return result, fault.Validation("guest_token", "guest_token is incorrect")
+		}
+		result.Archived, err = s.archive(ctx, playerID)
 		return result, err
 	}
 	if hash != "" {

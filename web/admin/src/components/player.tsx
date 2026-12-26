@@ -10,6 +10,7 @@ import { InfiniteFooter, useInfinite } from './useInfinite'
 
 const status = (p: Player) => (
   <>
+    {p.is_guest && <Badge icon={UserRound}>Guest</Badge>}
     {p.archived_at && <Badge tone="warn" icon={Archive}>Archived</Badge>}
     {p.banned ? <Badge tone="bad">Banned</Badge> : !p.archived_at && <Badge tone="ok">Active</Badge>}
   </>
@@ -36,6 +37,7 @@ export function PlayerFilters({ filters, fixedStatus }: Pick<PlayerList, 'filter
             <SelectFilter draft={draft} name="status" label="Status" options={[
               ['active', 'Active'], ['banned', 'Banned'], ['archived', 'Archived'], ['deletable', 'Ready to delete']]} />
           )}
+          <SelectFilter draft={draft} name="guest" label="Account type" options={[['true', 'Guests only']]} />
           <DateRange draft={draft} label="Joined" />
         </>
       )}
@@ -192,7 +194,8 @@ const methodNames: Record<string, string> = { google: 'Google', facebook: 'Faceb
 function SignInMethods({ id }: { id: string }) {
   const found = useLoad(() => api<Identities>('GET', `/players/${id}/identities`), [id])
   if (!found.data) return found.status
-  const { has_password, providers } = found.data
+  const { has_password, providers, is_guest } = found.data
+  if (is_guest) return 'Guest'
   return <>{[...(has_password ? ['Password'] : []), ...providers.map((p) => methodNames[p] ?? p)].join(', ') || '—'}</>
 }
 

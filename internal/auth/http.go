@@ -89,6 +89,7 @@ func (s *Service) RegisterPublic(mux *http.ServeMux) {
 		httpx.OK(w, tokens)
 	})
 
+	s.registerGuest(mux)
 	s.registerSocial(mux)
 	s.registerDeletion(mux)
 
@@ -106,11 +107,12 @@ func (s *Service) RegisterPublic(mux *http.ServeMux) {
 		var req struct {
 			CurrentPassword string `json:"current_password"`
 			NewPassword     string `json:"new_password"`
+			Username        string `json:"username"`
 		}
 		a := httpx.ActorFrom(r.Context())
 		err := httpx.Decode(r, &req)
 		if err == nil {
-			err = s.ChangePassword(r.Context(), a.ID, a.SessionID, req.CurrentPassword, req.NewPassword)
+			err = s.ChangePassword(r.Context(), a.ID, a.SessionID, req.CurrentPassword, req.NewPassword, req.Username)
 		}
 		if err != nil {
 			httpx.Error(w, r, err)

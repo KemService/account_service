@@ -22,6 +22,7 @@ type Session struct {
 type Identities struct {
 	HasPassword bool     `json:"has_password"`
 	Providers   []string `json:"providers"`
+	IsGuest     bool     `json:"is_guest"`
 }
 
 // Tokens là cặp token trả cho client. ExpiresIn tính bằng giây.

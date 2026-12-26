@@ -19,10 +19,17 @@ Biến môi trường được liệt kê trong [`.env.example`](../.env.example
 Người chơi yêu cầu xóa trong game thì tài khoản bị **lưu trữ**: không đăng nhập được, còn nguyên dữ liệu, username và email. Thời điểm lưu trữ nằm ở cột `players.archived_at`.
 
 - **Khôi phục**: người chơi liên hệ hỗ trợ; sau khi xác minh đúng chủ tài khoản, mở người chơi trong **Management → Archived accounts** và chọn **Restore**.
-- **Xóa hẳn**: ở trang **Archived accounts**, bật **Ready to delete only** (lâu nhất ở đầu), mở từng người chơi và chọn **Delete permanently**. Chỉ xóa được sau `ACCOUNT_ARCHIVE_DAYS` ngày (mặc định 30).
+- **Xóa hẳn**: ở trang **Archived accounts**, bật **Ready to delete only** (lâu nhất ở đầu), mở từng người chơi và chọn **Delete permanently**. Chỉ xóa được sau số ngày đặt ở **Administration → Config** (mặc định 30).
 - Không có tác vụ tự xóa. App Store yêu cầu xóa thật chứ không chỉ khóa, nên cần kiểm tra danh sách này định kỳ.
 - Xóa hẳn mất cả lệnh ban: người bị ban đăng ký lại được bằng cùng tài khoản mạng xã hội.
 - Nhật ký thao tác vẫn giữ id người chơi. Dữ liệu theo `user_id` ở Matchmaking hoặc dịch vụ khác không tự xóa theo.
+
+## Trang Config
+
+**Administration → Config** (cần quyền **Can manage service keys and social login**), có hiệu lực ngay:
+
+- **Guest login:** cho tạo tài khoản khách mới, mặc định tắt. Tắt thì khách cũ vẫn đăng nhập được. Khách bị ban tạo được tài khoản khách mới, chỉ có giới hạn tần suất theo IP; tắt nếu bị lạm dụng. Tài khoản khách bỏ hoang không tự xóa.
+- **Account deletion:** số ngày giữ tài khoản lưu trữ trước khi được xóa hẳn (1–3650). Đổi số này áp dụng cả cho tài khoản đã lưu trữ. Biến `ACCOUNT_ARCHIVE_DAYS` cũ không còn dùng.
 
 ## Đăng nhập mạng xã hội
 
@@ -42,7 +49,7 @@ Máy chủ cần gọi ra được `googleapis.com`, `appleid.apple.com`, `faceb
 
 ## Nâng cấp database cũ
 
-Schema nằm trong `migrations/001_init.sql` và chỉ chạy trên database trống. Database tạo trước khi có tính năng xóa tài khoản cần chạy một lần, trước khi khởi động bản mới:
+Schema nằm trong `migrations/001_init.sql` và chỉ chạy trên database trống. Database tạo trước khi có tính năng xóa tài khoản hoặc đăng nhập khách cần chạy một lần, trước khi khởi động bản mới:
 
 ```sql
 BEGIN;
@@ -64,6 +71,14 @@ CREATE TABLE IF NOT EXISTS data_deletions (
     created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS data_deletions_player_idx ON data_deletions (player_id);
+ALTER TABLE players ADD COLUMN IF NOT EXISTS is_guest boolean NOT NULL DEFAULT false;
+CREATE TABLE IF NOT EXISTS app_settings (
+    id                   boolean PRIMARY KEY DEFAULT true CHECK (id),
+    guest_login_enabled  boolean NOT NULL DEFAULT false,
+    account_archive_days integer NOT NULL DEFAULT 30 CHECK (account_archive_days BETWEEN 1 AND 3650),
+    updated_at           timestamptz NOT NULL DEFAULT now()
+);
+INSERT INTO app_settings DEFAULT VALUES ON CONFLICT DO NOTHING;
 COMMIT;
 ```
 
@@ -101,4 +116,4 @@ npm --prefix web/admin run dev
 
 ## Cấu trúc mã
 
-Chia theo tính năng trong `internal/`: `player`, `auth`, `game`, `ban`, `verify`, `admin`, `audit`, `servicekey`. Hạ tầng dùng chung ở `internal/platform/`, việc ghép module ở `internal/app/`. Quy tắc trong [AGENTS.md](../AGENTS.md).
+Chia theo tính năng trong `internal/`: `player`, `auth`, `game`, `ban`, `verify`, `admin`, `audit`, `servicekey`, `social`, `settings`. Hạ tầng dùng chung ở `internal/platform/`, việc ghép module ở `internal/app/`. Quy tắc trong [AGENTS.md](../AGENTS.md).

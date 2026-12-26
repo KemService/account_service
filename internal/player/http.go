@@ -114,11 +114,15 @@ func (s *Service) adminViews(ctx context.Context, bans Bans, players ...Player) 
 	if err != nil {
 		return nil, err
 	}
+	retention, err := s.retention.ArchiveRetention(ctx)
+	if err != nil {
+		return nil, err
+	}
 	views := make([]adminView, len(players))
 	for i, p := range players {
 		views[i] = adminView{Player: p, Banned: banned[p.ID]}
 		if p.ArchivedAt != nil {
-			a := s.archived(*p.ArchivedAt)
+			a := archivedAt(*p.ArchivedAt, retention)
 			views[i].ArchivedAt, views[i].DeletableAt = &a.ArchivedAt, &a.DeletableAt
 			views[i].Deletable = !time.Now().Before(a.DeletableAt)
 		}
@@ -126,7 +130,7 @@ func (s *Service) adminViews(ctx context.Context, bans Bans, players ...Player) 
 	return views, nil
 }
 
-// adminFilter đọc q, id, name, email, status (active, banned, archived, deletable), from và to.
+// adminFilter đọc q, id, name, email, status (active, banned, archived, deletable), guest (true), from và to.
 func adminFilter(r *http.Request, bans Bans) (Filter, error) {
 	q := r.URL.Query()
 	f := Filter{
@@ -141,6 +145,13 @@ func adminFilter(r *http.Request, bans Bans) (Filter, error) {
 	}
 	if f.To, err = httpx.QueryTime(r, "to"); err != nil {
 		return f, err
+	}
+	switch q.Get("guest") {
+	case "":
+	case "true":
+		f.Guest = true
+	default:
+		return f, fault.Validation("guest", "guest must be true")
 	}
 	archived := true
 	switch q.Get("status") {

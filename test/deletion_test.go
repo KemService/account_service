@@ -131,7 +131,6 @@ func TestAccountDeletion(t *testing.T) {
 	e := setup(t, func(c *config.Config) {
 		c.SecretsKey = bytes.Repeat([]byte{7}, 32)
 		c.OutboundHTTP = &http.Client{Transport: fake}
-		c.ArchiveRetention = 30 * 24 * time.Hour
 	})
 	c, ctx := http.DefaultClient, context.Background()
 	root, staff := browser(t), browser(t)

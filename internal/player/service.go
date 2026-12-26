@@ -17,15 +17,21 @@ import (
 
 var usernamePattern = regexp.MustCompile(`^[a-z0-9_.]{3,32}$`)
 
+var errUsername = fault.Validation("username", "username must be 3-32 characters of a-z, 0-9, '_' or '.'")
+
+// Retention cho biết thời gian lưu trữ tối thiểu trước khi xóa hẳn; đổi được lúc đang chạy.
+type Retention interface {
+	ArchiveRetention(ctx context.Context) (time.Duration, error)
+}
+
 // Service là nghiệp vụ hồ sơ người chơi.
 type Service struct {
-	store store
-	// retention là thời gian lưu trữ tối thiểu trước khi xóa hẳn.
-	retention time.Duration
+	store     store
+	retention Retention
 }
 
 // NewService tạo Service.
-func NewService(db *postgres.DB, retention time.Duration) *Service {
+func NewService(db *postgres.DB, retention Retention) *Service {
 	return &Service{store: store{db}, retention: retention}
 }
 
@@ -36,7 +42,7 @@ func NormalizeUsername(v string) string { return strings.ToLower(strings.TrimSpa
 func (s *Service) Create(ctx context.Context, username, displayName, email string) (Player, error) {
 	username = NormalizeUsername(username)
 	if !usernamePattern.MatchString(username) {
-		return Player{}, fault.Validation("username", "username must be 3-32 characters of a-z, 0-9, '_' or '.'")
+		return Player{}, errUsername
 	}
 	displayName, err := validate.DisplayName(displayName, false)
 	if err != nil {
@@ -46,6 +52,21 @@ func (s *Service) Create(ctx context.Context, username, displayName, email strin
 		return Player{}, err
 	}
 	return s.store.create(ctx, username, displayName, email)
+}
+
+// CreateGuest tạo hồ sơ tài khoản khách.
+func (s *Service) CreateGuest(ctx context.Context, username, displayName string) (Player, error) {
+	return s.store.createGuest(ctx, username, displayName)
+}
+
+// Upgrade chuyển tài khoản khách thành tài khoản thường; username rỗng là giữ tên cũ.
+func (s *Service) Upgrade(ctx context.Context, id, username string) error {
+	username = NormalizeUsername(username)
+	if username != "" && !usernamePattern.MatchString(username) {
+		return errUsername
+	}
+	_, err := s.store.upgrade(ctx, id, username)
+	return err
 }
 
 // Get trả hồ sơ theo id.
@@ -75,8 +96,16 @@ func (s *Service) UpdateProfile(ctx context.Context, id string, p Profile) (Play
 	return s.store.update(ctx, id, p)
 }
 
-func (s *Service) archived(at time.Time) Archived {
-	return Archived{ArchivedAt: at, DeletableAt: at.Add(s.retention)}
+func archivedAt(at time.Time, retention time.Duration) Archived {
+	return Archived{ArchivedAt: at, DeletableAt: at.Add(retention)}
+}
+
+func (s *Service) archived(ctx context.Context, at time.Time) (Archived, error) {
+	retention, err := s.retention.ArchiveRetention(ctx)
+	if err != nil {
+		return Archived{}, err
+	}
+	return archivedAt(at, retention), nil
 }
 
 // LockActive trả lỗi ACCOUNT_ARCHIVED nếu tài khoản đã lưu trữ.
@@ -86,8 +115,12 @@ func (s *Service) LockActive(ctx context.Context, id string) error {
 	if err != nil || at == nil {
 		return err
 	}
+	data, err := s.archived(ctx, *at)
+	if err != nil {
+		return err
+	}
 	return &fault.Error{Kind: fault.Forbidden, Code: fault.CodeAccountArchived,
-		Message: "this account is scheduled for deletion, contact support to restore it", Data: s.archived(*at)}
+		Message: "this account is scheduled for deletion, contact support to restore it", Data: data}
 }
 
 // Archive khóa tài khoản theo yêu cầu xóa; gọi lại không đổi mốc thời gian.
@@ -96,7 +129,7 @@ func (s *Service) Archive(ctx context.Context, id string) (Archived, error) {
 	if err != nil {
 		return Archived{}, err
 	}
-	return s.archived(*p.ArchivedAt), nil
+	return s.archived(ctx, *p.ArchivedAt)
 }
 
 // Restore mở lại tài khoản lưu trữ.
@@ -107,9 +140,13 @@ func (s *Service) Restore(ctx context.Context, id string) error {
 
 // Purge xóa hẳn tài khoản đã lưu trữ đủ lâu.
 func (s *Service) Purge(ctx context.Context, id string) error {
-	ok, err := s.store.purge(ctx, id, s.retention)
+	retention, err := s.retention.ArchiveRetention(ctx)
+	if err != nil {
+		return err
+	}
+	ok, err := s.store.purge(ctx, id, retention)
 	return s.changed(ctx, id, ok, err,
-		fmt.Sprintf("only accounts archived for at least %d days can be deleted", int(s.retention.Hours()/24)))
+		fmt.Sprintf("only accounts archived for at least %d days can be deleted", int(retention.Hours()/24)))
 }
 
 // changed phân biệt người chơi không tồn tại với sai trạng thái khi không có dòng nào đổi.
@@ -126,7 +163,11 @@ func (s *Service) changed(ctx context.Context, id string, ok bool, err error, me
 // List trả người chơi khớp bộ lọc, mới nhất trước.
 func (s *Service) List(ctx context.Context, f Filter, page httpx.Page) ([]Player, int, error) {
 	f.Search = strings.TrimSpace(f.Search)
-	return s.store.list(ctx, f, s.retention, page)
+	retention, err := s.retention.ArchiveRetention(ctx)
+	if err != nil {
+		return nil, 0, err
+	}
+	return s.store.list(ctx, f, retention, page)
 }
 
 // GameData trả user_data của mọi game đã có dữ liệu.

@@ -15,12 +15,13 @@ Route cần đăng nhập dùng header `Authorization: Bearer <access_token>`.
 | `POST /api/v1/auth/register` | `username`, `password`, tùy chọn `display_name`, `email` | Trả `player` và token |
 | `POST /api/v1/auth/login` | `username`, `password` | Trả `player` và token |
 | `POST /api/v1/auth/social/{provider}` | `token`, tùy chọn `display_name` | Đăng nhập Google, Facebook, Apple; xem bên dưới |
-| `GET /api/v1/auth/identities` | | `has_password` và `providers` đã liên kết |
+| `POST /api/v1/auth/guest` | tùy chọn `guest_token`, `display_name` | Chơi ngay không cần đăng ký; xem bên dưới |
+| `GET /api/v1/auth/identities` | | `has_password`, `providers` đã liên kết và `is_guest` |
 | `PUT /api/v1/auth/identities/{provider}` | `token`, `current_password` | Liên kết tài khoản mạng xã hội |
 | `DELETE /api/v1/auth/identities/{provider}` | `current_password` | Hủy liên kết |
 | `POST /api/v1/auth/refresh` | `refresh_token` | Trả cặp token mới; token cũ hết hiệu lực |
 | `POST /api/v1/auth/logout` | | Đăng xuất thiết bị này |
-| `POST /api/v1/auth/password` | `current_password`, `new_password` | Đăng xuất mọi thiết bị khác |
+| `POST /api/v1/auth/password` | `current_password`, `new_password`, `username` | Đăng xuất mọi thiết bị khác; khách xem bên dưới |
 | `GET /api/v1/auth/sessions` | | Danh sách thiết bị; `current` là máy đang gọi |
 | `DELETE /api/v1/auth/sessions/{id}` | | Đăng xuất một thiết bị |
 | `DELETE /api/v1/auth/sessions` | | Đăng xuất mọi thiết bị khác |
@@ -34,6 +35,21 @@ Route cần đăng nhập dùng header `Authorization: Bearer <access_token>`.
 
 Token: `access_token` sống 60 phút (`expires_in` tính bằng giây), `refresh_token` 30 ngày, tính lại mỗi lần refresh.
 Username 3–32 ký tự `a-z 0-9 _ .` (không phân biệt hoa thường); mật khẩu 8–128 ký tự.
+
+## Đăng nhập khách
+
+`POST /api/v1/auth/guest`:
+
+- Không gửi `guest_token`: tạo tài khoản khách, trả `player`, token, `guest_token` và `created: true` (HTTP 201). Username sinh ngẫu nhiên dạng `user_…`.
+- Gửi `guest_token`: đăng nhập lại, `created: false` (HTTP 200). Token sai trả `INVALID_CREDENTIALS`.
+- Admin tắt đăng nhập khách thì không tạo được tài khoản mới (`PROVIDER_DISABLED`); khách cũ vẫn đăng nhập được.
+
+`guest_token` chỉ trả **một lần**, không hết hạn và không cấp lại được. Lưu ở Keychain (iOS) hoặc Keystore (Android); mất token hoặc gỡ game là mất tài khoản. Đăng xuất phiên không thu hồi token này.
+
+`player.is_guest` cho biết tài khoản đang là khách. Khách giữ tài khoản (cùng `user_id` và `user_data`) bằng một trong hai cách, sau đó `guest_token` hết hiệu lực:
+
+- **Đặt mật khẩu:** `POST /api/v1/auth/password` với `new_password`, không cần `current_password`. Có thể gửi `username` để chọn tên đăng nhập (chỉ trong lần này; trùng trả `USERNAME_TAKEN` và không đổi gì). Sau đó đăng nhập bằng `/auth/login`.
+- **Liên kết mạng xã hội:** `PUT /api/v1/auth/identities/{provider}`. Nếu trả `IDENTITY_IN_USE` thì tài khoản mạng xã hội đó thuộc người khác; hai tài khoản không gộp được.
 
 ## Đăng nhập Google, Facebook, Apple
 
@@ -63,6 +79,7 @@ Liên kết và hủy liên kết:
 |---|---|
 | `current_password` | Tài khoản có mật khẩu (`has_password` ở `GET /api/v1/auth/identities`) |
 | `provider`, `token` | Tài khoản không có mật khẩu: đăng nhập lại bằng SDK rồi gửi token mới |
+| `guest_token` | Tài khoản khách |
 | `authorization_code` | Tùy chọn, để thu hồi quyền của app trên Apple ID; gửi kèm `provider` là `apple` và `token` |
 
 ```json
@@ -86,12 +103,12 @@ Hai route dành cho Facebook, game không gọi:
 | 400 | `VALIDATION_ERROR` | `data.field` là trường sai |
 | 400 | `INVALID_REQUEST` | Body không phải JSON object |
 | 401 | `SOCIAL_TOKEN_INVALID` | Token Google, Facebook, Apple sai hoặc hết hạn: đăng nhập lại bằng SDK |
-| 403 | `PROVIDER_DISABLED` | Cách đăng nhập này chưa bật |
+| 403 | `PROVIDER_DISABLED` | Cách đăng nhập này (kể cả khách) chưa bật |
 | 409 | `IDENTITY_IN_USE` | Tài khoản mạng xã hội đã gắn với người chơi khác |
 | 409 | `PROVIDER_ALREADY_LINKED` | Đã liên kết một tài khoản của provider này |
 | 409 | `LAST_LOGIN_METHOD` | Không thể hủy cách đăng nhập cuối cùng |
 | 503 | `SERVICE_UNAVAILABLE` | Provider đang lỗi hoặc cấu hình sai: thử lại sau |
-| 401 | `INVALID_CREDENTIALS` | Sai username hoặc mật khẩu |
+| 401 | `INVALID_CREDENTIALS` | Sai username, mật khẩu hoặc `guest_token` |
 | 401 | `INVALID_TOKEN` | Token hết hạn hoặc đã thu hồi: thử refresh, rồi đăng nhập lại |
 | 403 | `GAME_DISABLED` | Game đang tắt |
 | 404 | `NOT_FOUND` | Không có game với `game_code` này |

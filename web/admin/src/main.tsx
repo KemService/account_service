@@ -1,7 +1,7 @@
 import { StrictMode, useCallback, useEffect, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
-  Archive, Ban, Boxes, Clock, Database, Gamepad2, KeyRound, KeySquare, Link, LogIn, LogOut, MonitorSmartphone, RefreshCw, ScrollText, Settings, ShieldCheck,
+  Archive, Ban, Boxes, Clock, Database, Gamepad2, KeyRound, KeySquare, Link, LogIn, LogOut, MonitorSmartphone, RefreshCw, ScrollText, Settings, ShieldCheck, SlidersHorizontal,
   UserCog, UserRound, Users, type LucideIcon,
 } from 'lucide-react'
 import { api, type Admin } from './api'
@@ -14,6 +14,7 @@ import { ArchivedAccounts } from './pages/ArchivedAccounts'
 import { Audit } from './pages/Audit'
 import { AuthPage } from './pages/Auth'
 import { Bans } from './pages/Bans'
+import { ConfigPage } from './pages/Config'
 import { GameDataPage } from './pages/GameData'
 import { Games } from './pages/Games'
 import { Players } from './pages/Players'
@@ -83,6 +84,7 @@ function App() {
       label: 'Administration', icon: Settings, items: [
         ...(user.is_root ? [{ id: 'admins', label: 'Admins', icon: ShieldCheck, view: <Admins /> }] : []),
         ...(user.can_manage_keys ? [{ id: 'social-login', label: 'Social login', icon: LogIn, view: <SocialLogin /> }] : []),
+        ...(user.can_manage_keys ? [{ id: 'config', label: 'Config', icon: SlidersHorizontal, view: <ConfigPage /> }] : []),
         { id: 'api-urls', label: 'API URLs', icon: Link, view: <ApiUrls /> },
         { id: 'audit', label: 'Audit log', icon: ScrollText, view: <Audit /> },
       ],

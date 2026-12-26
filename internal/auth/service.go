@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/KemService/account_service/internal/platform/fault"
@@ -17,6 +18,8 @@ import (
 // Players là phần hồ sơ mà auth cần.
 type Players interface {
 	Create(ctx context.Context, username, displayName, email string) (player.Player, error)
+	CreateGuest(ctx context.Context, username, displayName string) (player.Player, error)
+	Upgrade(ctx context.Context, id, username string) error
 	Get(ctx context.Context, id string) (player.Player, error)
 	FindByUsername(ctx context.Context, username string) (player.Player, error)
 	LockActive(ctx context.Context, id string) error
@@ -35,6 +38,11 @@ type Social interface {
 	FacebookDeletion(ctx context.Context, signedRequest string) (string, error)
 }
 
+// Settings là cấu hình đổi được lúc đang chạy mà auth cần.
+type Settings interface {
+	GuestLoginEnabled(ctx context.Context) (bool, error)
+}
+
 // Options là cấu hình phiên và giới hạn thử.
 type Options struct {
 	AccessTTL   time.Duration
@@ -48,24 +56,25 @@ type Options struct {
 
 // Service là nghiệp vụ đăng nhập người chơi.
 type Service struct {
-	db      *postgres.DB
-	store   store
-	players Players
-	bans    Bans
-	social  Social
-	limiter *ratelimit.Limiter
-	opts    Options
+	db       *postgres.DB
+	store    store
+	players  Players
+	bans     Bans
+	social   Social
+	settings Settings
+	limiter  *ratelimit.Limiter
+	opts     Options
 	// dummyHash giữ thời gian đăng nhập như nhau khi username không tồn tại.
 	dummyHash string
 }
 
 // NewService tạo Service.
-func NewService(db *postgres.DB, players Players, bans Bans, identities Social, limiter *ratelimit.Limiter, opts Options) (*Service, error) {
+func NewService(db *postgres.DB, players Players, bans Bans, identities Social, settings Settings, limiter *ratelimit.Limiter, opts Options) (*Service, error) {
 	dummy, err := security.HashPassword("dummy-password-for-timing")
 	if err != nil {
 		return nil, err
 	}
-	return &Service{db: db, store: store{db}, players: players, bans: bans, social: identities, limiter: limiter, opts: opts, dummyHash: dummy}, nil
+	return &Service{db: db, store: store{db}, players: players, bans: bans, social: identities, settings: settings, limiter: limiter, opts: opts, dummyHash: dummy}, nil
 }
 
 func (s *Service) limitIP(ctx context.Context) error {
@@ -228,7 +237,8 @@ func (s *Service) checkPassword(ctx context.Context, playerID, password string) 
 }
 
 // ChangePassword đổi (hoặc đặt lần đầu) mật khẩu và đăng xuất mọi thiết bị khác.
-func (s *Service) ChangePassword(ctx context.Context, playerID, keepSession, current, next string) error {
+// Khách đặt mật khẩu thì thành tài khoản thường và được chọn username trong lần đó.
+func (s *Service) ChangePassword(ctx context.Context, playerID, keepSession, current, next, username string) error {
 	if err := security.CheckNewPassword("new_password", next); err != nil {
 		return err
 	}
@@ -240,6 +250,17 @@ func (s *Service) ChangePassword(ctx context.Context, playerID, keepSession, cur
 		return err
 	}
 	return s.db.InTx(ctx, func(ctx context.Context) error {
+		methods, err := s.store.methods(ctx, playerID, true)
+		if err != nil {
+			return err
+		}
+		if slices.Contains(methods, providerGuest) {
+			if err := s.upgradeGuest(ctx, playerID, username); err != nil {
+				return err
+			}
+		} else if username != "" {
+			return fault.Validation("username", "only a guest account can choose a username")
+		}
 		if err := s.store.setPassword(ctx, playerID, hash); err != nil {
 			return err
 		}

@@ -30,10 +30,8 @@ type Config struct {
 	TrustProxy  bool
 	CORSOrigins []string
 
-	AccessTTL  time.Duration
-	RefreshTTL time.Duration
-	// ArchiveRetention là thời gian lưu trữ tối thiểu trước khi admin được xóa hẳn tài khoản.
-	ArchiveRetention time.Duration
+	AccessTTL        time.Duration
+	RefreshTTL       time.Duration
 	LoginMaxFailures int
 	LoginWindow      time.Duration
 	IPPerMinute      int
@@ -102,7 +100,6 @@ func Load() (*Config, error) {
 
 		AccessTTL:        time.Duration(num("ACCESS_TOKEN_TTL_MIN", 60)) * time.Minute,
 		RefreshTTL:       time.Duration(num("REFRESH_TOKEN_TTL_DAYS", 30)) * 24 * time.Hour,
-		ArchiveRetention: time.Duration(num("ACCOUNT_ARCHIVE_DAYS", 30)) * 24 * time.Hour,
 		LoginMaxFailures: num("LOGIN_MAX_FAILURES", 5),
 		LoginWindow:      time.Duration(num("LOGIN_WINDOW_SEC", 900)) * time.Second,
 		IPPerMinute:      num("RATE_LIMIT_IP_PER_MIN", 30),

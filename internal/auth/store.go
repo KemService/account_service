@@ -10,7 +10,11 @@ import (
 	"github.com/KemService/account_service/internal/platform/postgres"
 )
 
-const providerPassword = "password"
+const (
+	providerPassword = "password"
+	// providerGuest giữ băm guest token ở cột subject.
+	providerGuest = "guest"
+)
 
 type store struct{ db *postgres.DB }
 

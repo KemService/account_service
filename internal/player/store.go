@@ -12,13 +12,13 @@ import (
 	"github.com/KemService/account_service/internal/platform/postgres"
 )
 
-const columns = `id, username, display_name, email, created_at, archived_at`
+const columns = `id, username, display_name, email, created_at, archived_at, is_guest`
 
 type store struct{ db *postgres.DB }
 
 func scan(row pgx.Row) (Player, error) {
 	var p Player
-	err := row.Scan(&p.ID, &p.Username, &p.DisplayName, &p.Email, &p.CreatedAt, &p.ArchivedAt)
+	err := row.Scan(&p.ID, &p.Username, &p.DisplayName, &p.Email, &p.CreatedAt, &p.ArchivedAt, &p.IsGuest)
 	if postgres.NoRows(err) {
 		return p, fault.Missing("player")
 	}
@@ -39,6 +39,19 @@ func (s store) create(ctx context.Context, username, displayName, email string) 
 	return scan(s.db.Q(ctx).QueryRow(ctx,
 		`INSERT INTO players (username, display_name, email) VALUES ($1,$2,$3) RETURNING `+columns,
 		username, displayName, email))
+}
+
+func (s store) createGuest(ctx context.Context, username, displayName string) (Player, error) {
+	return scan(s.db.Q(ctx).QueryRow(ctx,
+		`INSERT INTO players (username, display_name, is_guest) VALUES ($1,$2,true) RETURNING `+columns,
+		username, displayName))
+}
+
+// upgrade bỏ cờ khách; username rỗng giữ nguyên.
+func (s store) upgrade(ctx context.Context, id, username string) (Player, error) {
+	return scan(s.db.Q(ctx).QueryRow(ctx,
+		`UPDATE players SET is_guest=false, username=COALESCE(NULLIF($2,''),username) WHERE id=$1 RETURNING `+columns,
+		id, username))
 }
 
 func (s store) byID(ctx context.Context, id string) (Player, error) {
@@ -90,10 +103,11 @@ func (s store) list(ctx context.Context, f Filter, retention time.Duration, page
 		AND ($4::uuid[] IS NULL OR id = ANY($4)) AND ($5::uuid[] IS NULL OR id <> ALL($5))
 		AND id::text ILIKE $6 AND (username ILIKE $7 OR display_name ILIKE $7) AND email ILIKE $8
 		AND ($9::boolean IS NULL OR (archived_at IS NOT NULL) = $9)
-		AND (NOT $10::boolean OR archived_at <= now() - make_interval(secs => $11))`
+		AND (NOT $10::boolean OR archived_at <= now() - make_interval(secs => $11))
+		AND (NOT $12::boolean OR is_guest)`
 	args := []any{postgres.Contains(f.Search), f.From, f.To, f.Only, f.Except,
 		postgres.Contains(f.ID), postgres.Contains(f.Name), postgres.Contains(f.Email),
-		f.Archived, f.Deletable, retention.Seconds()}
+		f.Archived, f.Deletable, retention.Seconds(), f.Guest}
 	order := `created_at DESC`
 	if f.Deletable || (f.Archived != nil && *f.Archived) {
 		order = `archived_at` // lưu trữ lâu nhất lên đầu
@@ -102,7 +116,7 @@ func (s store) list(ctx context.Context, f Filter, retention time.Duration, page
 	if err := s.db.Q(ctx).QueryRow(ctx, `SELECT count(*)`+where, args...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
-	rows, err := s.db.Q(ctx).Query(ctx, `SELECT `+columns+where+` ORDER BY `+order+`, id LIMIT $12 OFFSET $13`,
+	rows, err := s.db.Q(ctx).Query(ctx, `SELECT `+columns+where+` ORDER BY `+order+`, id LIMIT $13 OFFSET $14`,
 		append(args, page.Size, page.Offset())...)
 	if err != nil {
 		return nil, 0, err
