@@ -4,7 +4,7 @@ Account Service đóng vai `user_service` trong tài liệu của Game Matchmaki
 
 ```http
 POST http://<host>:8092/internal/users/authenticate
-Authorization: Bearer <SERVICE_SECRET>
+Authorization: Bearer <SECRET_KEY>
 Content-Type: application/json
 
 {"access_token":"<token người chơi>","game_code":"chess"}
@@ -18,7 +18,7 @@ Kiểm tra theo thứ tự; khi lỗi `data` là `null`:
 
 | Trường hợp | HTTP và `code` |
 |---|---|
-| Sai secret | 401 `UNAUTHORIZED` |
+| Key sai, đã tắt hoặc đã xóa | 401 `UNAUTHORIZED` |
 | Body thiếu hoặc sai | 400 `INVALID_REQUEST` |
 | Token sai, hết hạn, đã thu hồi | 403 `INVALID_TOKEN` |
 | Game không tồn tại hoặc đang tắt | 400 `INVALID_REQUEST` |
@@ -26,10 +26,12 @@ Kiểm tra theo thứ tự; khi lỗi `data` là `null`:
 
 ## Cấu hình Matchmaking
 
+Trên trang Admin của Account Service, mở **Administration → Service keys → Create key** (cần quyền **Can manage service keys**). Key chỉ hiện một lần; chép vào `USER_SERVICE_SECRET` rồi khởi động lại Matchmaking.
+
 ```sh
 AUTH_MODE=enabled
 USER_SERVICE_URL=http://host.docker.internal:8092
-USER_SERVICE_SECRET=<cùng giá trị SERVICE_SECRET>
+USER_SERVICE_SECRET=<key vừa tạo>
 ```
 
 `host.docker.internal` tới được cổng bind `127.0.0.1` trên Docker Desktop. Trên Linux, đặt `INTERNAL_BIND` là địa chỉ mạng riêng hoặc địa chỉ bridge của Docker, và không mở cổng này ra Internet.

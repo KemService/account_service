@@ -22,7 +22,7 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
 export type Admin = {
   id: string; username: string; display_name: string; email: string; is_root: boolean
   status: 'pending' | 'active' | 'disabled'; can_read: boolean; can_write: boolean
-  created_at: string; last_login_at: string | null
+  can_manage_keys: boolean; created_at: string; last_login_at: string | null
 }
 export type Player = {
   id: string; username: string; display_name: string; email: string; created_at: string; banned: boolean
@@ -32,6 +32,7 @@ export type Ban = {
   id: string; game_id: string | null; reason: string; note: string; expires_at: string | null
   created_at: string; created_by: string; lifted_at: string | null; lifted_by: string; active: boolean
 }
+export type ServiceKey = { id: string; name: string; description: string; active: boolean; created_at: string }
 export type Session = {
   id: string; ip: string; user_agent: string; created_at: string; last_used_at: string; current: boolean
 }

@@ -11,13 +11,13 @@ import (
 	"github.com/KemService/account_service/internal/platform/postgres"
 )
 
-const columns = `id, username, display_name, email, is_root, status, can_read, can_write, created_at, last_login_at, password_hash`
+const columns = `id, username, display_name, email, is_root, status, can_read, can_write, can_manage_keys, created_at, last_login_at, password_hash`
 
 type store struct{ db *postgres.DB }
 
 func scan(row pgx.Row) (User, error) {
 	var u User
-	err := row.Scan(&u.ID, &u.Username, &u.DisplayName, &u.Email, &u.IsRoot, &u.Status, &u.CanRead, &u.CanWrite,
+	err := row.Scan(&u.ID, &u.Username, &u.DisplayName, &u.Email, &u.IsRoot, &u.Status, &u.CanRead, &u.CanWrite, &u.CanManageKeys,
 		&u.CreatedAt, &u.LastLoginAt, &u.PasswordHash)
 	if postgres.NoRows(err) {
 		return u, fault.Missing("admin account")
@@ -43,8 +43,8 @@ func (s store) count(ctx context.Context) (int, error) {
 
 func (s store) createRoot(ctx context.Context, username, hash string) error {
 	_, err := s.db.Q(ctx).Exec(ctx,
-		`INSERT INTO admin_users (username, password_hash, display_name, is_root, status, can_read, can_write)
-		 VALUES ($1,$2,'Root',true,'active',true,true) ON CONFLICT DO NOTHING`, username, hash)
+		`INSERT INTO admin_users (username, password_hash, display_name, is_root, status, can_read, can_write, can_manage_keys)
+		 VALUES ($1,$2,'Root',true,'active',true,true,true) ON CONFLICT DO NOTHING`, username, hash)
 	return err
 }
 

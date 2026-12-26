@@ -20,7 +20,7 @@ Copy-Item .env.example .env
 docker compose --env-file .env -f deploy/docker-compose.yml up -d --build
 ```
 
-Mở trang Admin tại `http://127.0.0.1:8091`, đăng nhập bằng `ADMIN_INIT_USER` / `ADMIN_INIT_PASSWORD`, thêm game với **game code** giống bên Matchmaking.
+Mở trang Admin tại `http://127.0.0.1:8091`, đăng nhập bằng `ADMIN_INIT_USER` / `ADMIN_INIT_PASSWORD`, thêm game với **game code** giống bên Matchmaking, rồi tạo một key ở **Service keys** cho Matchmaking ([chi tiết](docs/integration/matchmaking.md)).
 
 ## Tài liệu
 

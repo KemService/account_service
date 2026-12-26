@@ -1,7 +1,7 @@
 import { StrictMode, useCallback, useEffect, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
-  Ban, Boxes, Clock, Database, Gamepad2, KeyRound, LogOut, MonitorSmartphone, RefreshCw, ScrollText, Settings, ShieldCheck,
+  Ban, Boxes, Clock, Database, Gamepad2, KeyRound, KeySquare, LogOut, MonitorSmartphone, RefreshCw, ScrollText, Settings, ShieldCheck,
   UserCog, UserRound, Users, type LucideIcon,
 } from 'lucide-react'
 import { api, type Admin } from './api'
@@ -15,6 +15,7 @@ import { Bans } from './pages/Bans'
 import { GameDataPage } from './pages/GameData'
 import { Games } from './pages/Games'
 import { Players } from './pages/Players'
+import { ServiceKeys } from './pages/ServiceKeys'
 import './styles.css'
 
 function useHash() {
@@ -76,6 +77,7 @@ function App() {
     {
       label: 'Administration', icon: Settings, items: [
         ...(user.is_root ? [{ id: 'admins', label: 'Admins', icon: ShieldCheck, view: <Admins /> }] : []),
+        ...(user.can_manage_keys ? [{ id: 'service-keys', label: 'Service keys', icon: KeySquare, view: <ServiceKeys /> }] : []),
         { id: 'audit', label: 'Audit log', icon: ScrollText, view: <Audit /> },
       ],
     },

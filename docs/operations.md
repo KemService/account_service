@@ -10,6 +10,13 @@ Biến môi trường được liệt kê trong [`.env.example`](../.env.example
 - Root được tạo lần đầu từ `ADMIN_INIT_*`; đổi mật khẩu trong **My account**.
 - Admin mới tự đăng ký, ở trạng thái `pending` cho đến khi root duyệt. Từ chối là xóa.
 - Tài khoản đã duyệt có quyền đọc; root bật thêm quyền ghi, hoặc khóa tài khoản.
+- **Can manage service keys** là quyền riêng, chỉ root cấp. Quyền ghi không bao gồm nó; không có quyền này thì không thấy trang Service keys.
+
+## Service keys
+
+- SECRET_KEY cho dịch vụ gọi `/internal`. Giá trị chỉ hiện lúc tạo; DB chỉ lưu băm.
+- Tắt hoặc xóa có hiệu lực ngay ở request tiếp theo.
+- Xoay key không gián đoạn: tạo key mới, đổi bên dịch vụ gọi, rồi tắt key cũ.
 
 ## Giới hạn hiện tại
 
@@ -38,4 +45,4 @@ npm --prefix web/admin run dev
 
 ## Cấu trúc mã
 
-Chia theo tính năng trong `internal/`: `player`, `auth`, `game`, `ban`, `verify`, `admin`, `audit`. Hạ tầng dùng chung ở `internal/platform/`, việc ghép module ở `internal/app/`. Quy tắc trong [AGENTS.md](../AGENTS.md).
+Chia theo tính năng trong `internal/`: `player`, `auth`, `game`, `ban`, `verify`, `admin`, `audit`, `servicekey`. Hạ tầng dùng chung ở `internal/platform/`, việc ghép module ở `internal/app/`. Quy tắc trong [AGENTS.md](../AGENTS.md).

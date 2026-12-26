@@ -19,9 +19,8 @@ type Config struct {
 	AdminAddr    string
 	InternalAddr string
 
-	ServiceSecret string
-	TrustProxy    bool
-	CORSOrigins   []string
+	TrustProxy  bool
+	CORSOrigins []string
 
 	AccessTTL        time.Duration
 	RefreshTTL       time.Duration
@@ -75,10 +74,9 @@ func Load() (*Config, error) {
 		MigrateOnStart: flag("DB_MIGRATE_ON_START", true),
 		PublicAddr:     str("PUBLIC_ADDR", ":8090"),
 		// Admin và internal mặc định chỉ nghe trên máy cục bộ.
-		AdminAddr:     str("ADMIN_ADDR", "127.0.0.1:8091"),
-		InternalAddr:  str("INTERNAL_ADDR", "127.0.0.1:8092"),
-		ServiceSecret: str("SERVICE_SECRET", ""),
-		TrustProxy:    flag("TRUST_PROXY_HEADERS", false),
+		AdminAddr:    str("ADMIN_ADDR", "127.0.0.1:8091"),
+		InternalAddr: str("INTERNAL_ADDR", "127.0.0.1:8092"),
+		TrustProxy:   flag("TRUST_PROXY_HEADERS", false),
 
 		AccessTTL:        time.Duration(num("ACCESS_TOKEN_TTL_MIN", 60)) * time.Minute,
 		RefreshTTL:       time.Duration(num("REFRESH_TOKEN_TTL_DAYS", 30)) * 24 * time.Hour,
@@ -102,9 +100,6 @@ func Load() (*Config, error) {
 	}
 	if c.DatabaseURL == "" {
 		errs = append(errs, errors.New("DATABASE_URL is required"))
-	}
-	if len(c.ServiceSecret) < 16 {
-		errs = append(errs, errors.New("SERVICE_SECRET must be at least 16 characters"))
 	}
 	return c, errors.Join(errs...)
 }

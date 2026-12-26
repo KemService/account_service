@@ -76,6 +76,11 @@ func (s *Service) Write(next http.HandlerFunc) http.HandlerFunc {
 	return s.require(func(u User) bool { return u.CanWrite }, "write permission required", next)
 }
 
+// ManageKeys yêu cầu quyền quản lý SECRET_KEY.
+func (s *Service) ManageKeys(next http.HandlerFunc) http.HandlerFunc {
+	return s.require(func(u User) bool { return u.CanManageKeys }, "service key permission required", next)
+}
+
 func (s *Service) root(next http.HandlerFunc) http.HandlerFunc {
 	return s.require(func(u User) bool { return u.IsRoot }, "root permission required", next)
 }

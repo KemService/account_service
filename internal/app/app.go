@@ -24,6 +24,7 @@ import (
 	"github.com/KemService/account_service/internal/platform/postgres"
 	"github.com/KemService/account_service/internal/platform/ratelimit"
 	"github.com/KemService/account_service/internal/player"
+	"github.com/KemService/account_service/internal/servicekey"
 	"github.com/KemService/account_service/internal/verify"
 	"github.com/KemService/account_service/migrations"
 )
@@ -42,6 +43,7 @@ func Build(ctx context.Context, cfg *config.Config, db *postgres.DB) (Handlers, 
 	players := player.NewService(db)
 	games := game.NewService(db)
 	bans := ban.NewService(db)
+	keys := servicekey.NewService(db)
 	sessions, err := auth.NewService(db, players, bans, limiter, auth.Options{
 		AccessTTL: cfg.AccessTTL, RefreshTTL: cfg.RefreshTTL,
 		MaxFailures: cfg.LoginMaxFailures, Window: cfg.LoginWindow, IPPerMinute: cfg.IPPerMinute,
@@ -71,6 +73,7 @@ func Build(ctx context.Context, cfg *config.Config, db *postgres.DB) (Handlers, 
 	games.RegisterAdmin(api, admins, auditLog)
 	bans.RegisterAdmin(api, admins, auditLog, players)
 	auditLog.RegisterAdmin(api, admins)
+	keys.RegisterAdmin(api, admins, auditLog)
 	api.HandleFunc("/", httpx.NotFound)
 
 	adminMux := http.NewServeMux()
@@ -78,7 +81,7 @@ func Build(ctx context.Context, cfg *config.Config, db *postgres.DB) (Handlers, 
 	adminMux.Handle("/", webUI(cfg.AdminWebDir))
 
 	internal := http.NewServeMux()
-	(&verify.Service{Sessions: sessions, Games: games, Bans: bans, Data: players, Secret: cfg.ServiceSecret}).Register(internal)
+	(&verify.Service{Sessions: sessions, Games: games, Bans: bans, Data: players, Keys: keys}).Register(internal)
 
 	for _, mux := range []*http.ServeMux{public, adminMux, internal} {
 		httpx.Health(mux, db.Ping)

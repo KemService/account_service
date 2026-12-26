@@ -1,8 +1,9 @@
 ## Bảo mật & Git (bắt buộc)
 - Không commit `.env`, secret, mật khẩu, file dump DB hay build artifact.
 - Cấu hình qua biến môi trường, khai báo mẫu trong `.env.example`.
-- Không ghi log hay trả về mật khẩu, token, `SERVICE_SECRET`. DB chỉ lưu băm của token.
+- Không ghi log hay trả về mật khẩu, token, SECRET_KEY (chỉ trả một lần lúc tạo). DB chỉ lưu băm của token và key.
 - SQL luôn dùng tham số; không tin `user_id` từ client.
+- Quản lý SECRET_KEY cần quyền `can_manage_keys`, không đi kèm quyền ghi.
 - `/internal` chỉ nằm trên cổng dịch vụ; không gắn vào cổng công khai.
 
 ## Cấu trúc mã

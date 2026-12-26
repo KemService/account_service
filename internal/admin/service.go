@@ -285,7 +285,8 @@ func (s *Service) change(ctx context.Context, id, action, sql string, args ...an
 		return User{}, err
 	}
 	s.audit.Record(ctx, action, "admin", id,
-		map[string]any{"username": u.Username, "status": u.Status, "can_read": u.CanRead, "can_write": u.CanWrite})
+		map[string]any{"username": u.Username, "status": u.Status, "can_read": u.CanRead, "can_write": u.CanWrite,
+			"can_manage_keys": u.CanManageKeys})
 	return u, nil
 }
 
@@ -312,8 +313,10 @@ func (s *Service) SetDisabled(ctx context.Context, id string, disabled bool) (Us
 	return u, s.store.deleteExcept(ctx, id, "")
 }
 
-// SetWrite cấp hoặc thu quyền ghi; quyền đọc luôn có với tài khoản đã duyệt.
-func (s *Service) SetWrite(ctx context.Context, id string, canWrite bool) (User, error) {
+// SetPermissions cấp hoặc thu quyền ghi và quyền quản lý key; nil là giữ nguyên.
+// Quyền đọc luôn có với tài khoản đã duyệt.
+func (s *Service) SetPermissions(ctx context.Context, id string, canWrite, canManageKeys *bool) (User, error) {
 	return s.change(ctx, id, "admin.permissions",
-		`UPDATE admin_users SET can_read=true, can_write=$2 WHERE status<>'pending'`, canWrite)
+		`UPDATE admin_users SET can_read=true, can_write=COALESCE($2,can_write),
+		 can_manage_keys=COALESCE($3,can_manage_keys) WHERE status<>'pending'`, canWrite, canManageKeys)
 }

@@ -142,14 +142,15 @@ func (s *Service) Register(mux *http.ServeMux) {
 	})
 	target("PATCH /api/admin/admins/{id}/permissions", func(r *http.Request, id string) (any, error) {
 		var req struct {
-			CanWrite *bool `json:"can_write"`
+			CanWrite      *bool `json:"can_write"`
+			CanManageKeys *bool `json:"can_manage_keys"`
 		}
 		if err := httpx.Decode(r, &req); err != nil {
 			return nil, err
 		}
-		if req.CanWrite == nil {
-			return nil, fault.Validation("can_write", "can_write is required")
+		if req.CanWrite == nil && req.CanManageKeys == nil {
+			return nil, fault.Validation("can_write", "can_write or can_manage_keys is required")
 		}
-		return s.SetWrite(r.Context(), id, *req.CanWrite)
+		return s.SetPermissions(r.Context(), id, req.CanWrite, req.CanManageKeys)
 	})
 }

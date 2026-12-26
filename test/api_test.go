@@ -22,8 +22,6 @@ import (
 	"github.com/KemService/account_service/migrations"
 )
 
-const secret = "test-service-secret-123456"
-
 type response struct {
 	Status  int
 	Success bool            `json:"success"`
@@ -76,7 +74,7 @@ func setup(t *testing.T) env {
 		}
 	}
 	h, err := app.Build(ctx, &config.Config{
-		ServiceSecret: secret, AccessTTL: time.Hour, RefreshTTL: 24 * time.Hour,
+		AccessTTL: time.Hour, RefreshTTL: 24 * time.Hour,
 		LoginMaxFailures: 3, LoginWindow: time.Minute, IPPerMinute: 1000,
 		AdminInitUser: "root", AdminInitPassword: "root-password", AdminSessionTTL: time.Hour,
 		AdminWebDir: t.TempDir(),
@@ -190,6 +188,7 @@ func TestPlayerSessionsAndContract(t *testing.T) {
 
 	game := decode[item](t, expect(t, call(t, root, "POST", adm+"/games", "", m{"code": "chess", "name": "Chess"}), 201, "OK"))
 
+	secret := createKey(t, root, adm, "matchmaking").SecretKey
 	auth := e.internal.URL + "/internal/users/authenticate"
 	verify := func(token, code string) response {
 		return call(t, c, "POST", auth, secret, m{"access_token": token, "game_code": code})
@@ -416,4 +415,125 @@ func TestAdminApproval(t *testing.T) {
 	if res.StatusCode != 403 {
 		t.Fatalf("csrf status = %d", res.StatusCode)
 	}
+}
+
+type serviceKey struct {
+	ID        string `json:"id"`
+	SecretKey string `json:"secret_key"`
+}
+
+func createKey(t *testing.T, client *http.Client, adm, name string) serviceKey {
+	t.Helper()
+	return decode[serviceKey](t, expect(t, call(t, client, "POST", adm+"/service-keys", "",
+		m{"name": name, "description": "for " + name}), 201, "OK"))
+}
+
+func TestServiceKeys(t *testing.T) {
+	e := setup(t)
+	c := http.DefaultClient
+	adm := e.admin.URL + "/api/admin"
+	root, staff := browser(t), browser(t)
+	expect(t, call(t, root, "POST", adm+"/auth/login", "", m{"username": "root", "password": "root-password"}), 200, "OK")
+	user := decode[item](t, expect(t, call(t, staff, "POST", adm+"/auth/register", "", m{
+		"username": "staff", "password": "staff-password", "display_name": "Staff", "email": "staff@example.com",
+	}), 201, "OK"))
+	expect(t, call(t, root, "POST", adm+"/admins/"+user.ID+"/approve", "", nil), 200, "OK")
+	permissions := adm + "/admins/" + user.ID + "/permissions"
+	expect(t, call(t, root, "PATCH", permissions, "", m{"can_write": true}), 200, "OK")
+
+	// Body rỗng nên request tới được guard key sẽ dừng ở xác thực token người chơi.
+	authorized := func(secret string, status int, code string) {
+		t.Helper()
+		expect(t, call(t, c, "POST", e.internal.URL+"/internal/users/authenticate", secret,
+			m{"access_token": "nope", "game_code": "chess"}), status, code)
+	}
+	authorized("anything", 401, "UNAUTHORIZED")
+
+	key := createKey(t, root, adm, "matchmaking")
+	one := adm + "/service-keys/" + key.ID
+	authorized(key.SecretKey, 403, "INVALID_TOKEN")
+	authorized(key.SecretKey+"x", 401, "UNAUTHORIZED")
+	authorized("", 401, "UNAUTHORIZED")
+
+	// Quyền ghi không đủ; admin cũng không tự cấp được quyền.
+	denied := func() {
+		t.Helper()
+		expect(t, call(t, staff, "GET", adm+"/service-keys", "", nil), 403, "FORBIDDEN")
+		expect(t, call(t, staff, "POST", adm+"/service-keys", "", m{"name": "x"}), 403, "FORBIDDEN")
+		expect(t, call(t, staff, "PATCH", one, "", m{"active": false}), 403, "FORBIDDEN")
+		expect(t, call(t, staff, "DELETE", one, "", nil), 403, "FORBIDDEN")
+	}
+	denied()
+	expect(t, call(t, staff, "PATCH", permissions, "", m{"can_manage_keys": true}), 403, "FORBIDDEN")
+	expect(t, call(t, root, "PATCH", permissions, "", m{}), 400, "VALIDATION_ERROR")
+
+	// Cấp quyền quản lý key không đổi quyền ghi.
+	granted := decode[struct {
+		CanWrite      bool `json:"can_write"`
+		CanManageKeys bool `json:"can_manage_keys"`
+	}](t, expect(t, call(t, root, "PATCH", permissions, "", m{"can_manage_keys": true}), 200, "OK"))
+	if !granted.CanWrite || !granted.CanManageKeys {
+		t.Fatalf("permissions = %+v", granted)
+	}
+	expect(t, call(t, staff, "PATCH", one, "", m{"active": false}), 200, "OK")
+	authorized(key.SecretKey, 401, "UNAUTHORIZED")
+	expect(t, call(t, staff, "PATCH", one, "", m{"active": true, "name": "renamed"}), 200, "OK")
+	authorized(key.SecretKey, 403, "INVALID_TOKEN")
+	expect(t, call(t, staff, "PATCH", one, "", m{"name": " "}), 400, "VALIDATION_ERROR")
+	expect(t, call(t, staff, "POST", adm+"/service-keys", "", m{"name": ""}), 400, "VALIDATION_ERROR")
+
+	// Lọc và phân trang.
+	createKey(t, staff, adm, "relay")
+	createKey(t, staff, adm, "lobby")
+	type page struct {
+		Items []serviceKey `json:"items"`
+		Total int          `json:"total"`
+	}
+	list := func(query string) page {
+		t.Helper()
+		r := expect(t, call(t, staff, "GET", adm+"/service-keys?"+query, "", nil), 200, "OK")
+		if body := string(r.Data); strings.Contains(body, "secret") || strings.Contains(body, "hash") {
+			t.Fatalf("list leaks key material: %s", body)
+		}
+		return decode[page](t, r)
+	}
+	expect(t, call(t, staff, "PATCH", one, "", m{"active": false}), 200, "OK")
+	yesterday := time.Now().Add(-24 * time.Hour).UTC().Format(time.RFC3339)
+	tomorrow := time.Now().Add(24 * time.Hour).UTC().Format(time.RFC3339)
+	for query, want := range map[string]int{
+		"":                           3,
+		"name=REL":                   1,
+		"name=%25":                   0,
+		"description=for+lobby":      1,
+		"status=active":              2,
+		"status=disabled":            1,
+		"from=" + yesterday:          3,
+		"from=" + tomorrow:           0,
+		"to=" + yesterday:            0,
+		"name=relay&status=disabled": 0,
+	} {
+		if got := list(query).Total; got != want {
+			t.Errorf("service-keys?%s: total = %d, want %d", query, got, want)
+		}
+	}
+	first, second := list("page_size=2&page=1"), list("page_size=2&page=2")
+	ids := []string{}
+	for _, k := range append(first.Items, second.Items...) {
+		ids = append(ids, k.ID)
+	}
+	slices.Sort(ids)
+	if len(ids) != 3 || len(slices.Compact(ids)) != 3 {
+		t.Fatalf("pages = %v", ids)
+	}
+	expect(t, call(t, staff, "GET", adm+"/service-keys?status=x", "", nil), 400, "VALIDATION_ERROR")
+	expect(t, call(t, staff, "GET", adm+"/service-keys?from=x", "", nil), 400, "VALIDATION_ERROR")
+
+	expect(t, call(t, staff, "PATCH", one, "", m{"active": true}), 200, "OK")
+	expect(t, call(t, staff, "DELETE", one, "", nil), 200, "OK")
+	authorized(key.SecretKey, 401, "UNAUTHORIZED")
+	expect(t, call(t, staff, "DELETE", one, "", nil), 404, "NOT_FOUND")
+
+	// Thu quyền có hiệu lực ngay.
+	expect(t, call(t, root, "PATCH", permissions, "", m{"can_manage_keys": false}), 200, "OK")
+	denied()
 }

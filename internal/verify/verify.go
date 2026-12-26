@@ -11,7 +11,6 @@ import (
 	"github.com/KemService/account_service/internal/game"
 	"github.com/KemService/account_service/internal/platform/fault"
 	"github.com/KemService/account_service/internal/platform/httpx"
-	"github.com/KemService/account_service/internal/platform/security"
 )
 
 // Path là đường dẫn theo hợp đồng user_service của Matchmaking.
@@ -37,13 +36,18 @@ type Data interface {
 	UserData(ctx context.Context, playerID, gameID string) (json.RawMessage, error)
 }
 
+// Keys kiểm tra SECRET_KEY của dịch vụ gọi đến.
+type Keys interface {
+	Check(ctx context.Context, key string) (bool, error)
+}
+
 // Service ghép các module để trả lời một lần xác thực.
 type Service struct {
 	Sessions Sessions
 	Games    Games
 	Bans     Bans
 	Data     Data
-	Secret   string
+	Keys     Keys
 }
 
 // Result là dữ liệu trả khi thành công.
@@ -90,7 +94,12 @@ func (s *Service) Verify(ctx context.Context, accessToken, gameCode string) (Res
 func (s *Service) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+Path, func(w http.ResponseWriter, r *http.Request) {
 		token := httpx.Bearer(r)
-		if token == "" || !security.EqualSecret(token, s.Secret) {
+		valid, err := s.Keys.Check(r.Context(), token)
+		if err != nil {
+			httpx.Error(w, r, err)
+			return
+		}
+		if !valid {
 			httpx.Error(w, r, fault.New(fault.Unauthorized, "UNAUTHORIZED", "invalid service token"))
 			return
 		}

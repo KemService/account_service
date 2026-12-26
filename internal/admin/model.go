@@ -16,17 +16,19 @@ const (
 
 // User là tài khoản admin.
 type User struct {
-	ID           string     `json:"id"`
-	Username     string     `json:"username"`
-	DisplayName  string     `json:"display_name"`
-	Email        string     `json:"email"`
-	IsRoot       bool       `json:"is_root"`
-	Status       string     `json:"status"`
-	CanRead      bool       `json:"can_read"`
-	CanWrite     bool       `json:"can_write"`
-	CreatedAt    time.Time  `json:"created_at"`
-	LastLoginAt  *time.Time `json:"last_login_at"`
-	PasswordHash string     `json:"-"`
+	ID          string `json:"id"`
+	Username    string `json:"username"`
+	DisplayName string `json:"display_name"`
+	Email       string `json:"email"`
+	IsRoot      bool   `json:"is_root"`
+	Status      string `json:"status"`
+	CanRead     bool   `json:"can_read"`
+	CanWrite    bool   `json:"can_write"`
+	// CanManageKeys là quyền riêng cho SECRET_KEY, không đi kèm quyền ghi.
+	CanManageKeys bool       `json:"can_manage_keys"`
+	CreatedAt     time.Time  `json:"created_at"`
+	LastLoginAt   *time.Time `json:"last_login_at"`
+	PasswordHash  string     `json:"-"`
 }
 
 // Vai trò dùng để lọc, suy ra từ is_root và can_write.

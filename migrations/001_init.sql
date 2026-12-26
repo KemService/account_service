@@ -60,11 +60,13 @@ CREATE TABLE admin_users (
     status        text NOT NULL DEFAULT 'pending',
     can_read      boolean NOT NULL DEFAULT false,
     can_write     boolean NOT NULL DEFAULT false,
+    can_manage_keys boolean NOT NULL DEFAULT false,
     created_at    timestamptz NOT NULL DEFAULT now(),
     last_login_at timestamptz,
     CONSTRAINT admin_users_status CHECK (status IN ('pending', 'active', 'disabled')),
     CONSTRAINT admin_users_write_implies_read CHECK (NOT can_write OR can_read),
-    CONSTRAINT admin_users_root CHECK (NOT is_root OR (status = 'active' AND can_read AND can_write))
+    CONSTRAINT admin_users_root CHECK (NOT is_root OR (status = 'active' AND can_read AND can_write)),
+    CONSTRAINT admin_users_root_keys CHECK (NOT is_root OR can_manage_keys)
 );
 CREATE UNIQUE INDEX admin_users_username_uq ON admin_users (lower(username));
 CREATE UNIQUE INDEX admin_users_email_uq ON admin_users (lower(email)) WHERE email <> '';
@@ -109,3 +111,14 @@ CREATE TABLE audit_logs (
     created_at  timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX audit_logs_created_idx ON audit_logs (created_at DESC);
+
+-- Secret của dịch vụ gọi /internal; chỉ lưu băm.
+CREATE TABLE service_keys (
+    id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    name        text NOT NULL,
+    description text NOT NULL DEFAULT '',
+    key_hash    text NOT NULL UNIQUE,
+    active      boolean NOT NULL DEFAULT true,
+    created_at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX service_keys_created_idx ON service_keys (created_at DESC, id);

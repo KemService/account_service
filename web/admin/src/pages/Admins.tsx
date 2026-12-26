@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Check, Crown, Mail, ShieldCheck, UserRound, X } from 'lucide-react'
+import { Check, Crown, KeySquare, Mail, ShieldCheck, UserRound, X } from 'lucide-react'
 import { api, time, type Admin } from '../api'
 import { FilterButtons, SelectFilter, TextFilter, useFilters } from '../components/filters'
 import { Badge, Drawer, Identity, PageHeader, Row, Switch, Table, useAction } from '../components/ui'
@@ -9,7 +9,12 @@ const tones = { pending: 'warn', active: 'ok', disabled: 'bad' } as const
 
 const status = (u: Admin) => <Badge tone={tones[u.status]}>{u.status}</Badge>
 const role = (u: Admin) =>
-  u.is_root ? <Badge icon={Crown}>Root</Badge> : <span className="muted">{u.can_write ? 'Editor' : 'Read-only'}</span>
+  u.is_root ? <Badge icon={Crown}>Root</Badge> : (
+    <span className="row">
+      <span className="muted">{u.can_write ? 'Editor' : 'Read-only'}</span>
+      {u.can_manage_keys && <Badge icon={KeySquare}>Keys</Badge>}
+    </span>
+  )
 
 export function Admins() {
   const filters = useFilters()
@@ -82,6 +87,8 @@ export function Admins() {
                   onChange={(on) => void act('POST', `/admins/${current.id}/${on ? 'enable' : 'disable'}`)} />
                 <Switch label="Can make changes" checked={current.can_write} disabled={action.busy}
                   onChange={(can_write) => void act('PATCH', `/admins/${current.id}/permissions`, { can_write })} />
+                <Switch label="Can manage service keys" checked={current.can_manage_keys} disabled={action.busy}
+                  onChange={(can_manage_keys) => void act('PATCH', `/admins/${current.id}/permissions`, { can_manage_keys })} />
               </>
             )}
           {action.status}
