@@ -41,6 +41,7 @@ var (
 	errAlreadyLinked    = fault.New(fault.Conflict, fault.CodeProviderAlreadyLinked, "you already linked an account of this provider")
 	errLastMethod       = fault.New(fault.Conflict, fault.CodeLastLoginMethod, "you cannot remove your only sign-in method")
 
-	errCredentials = fault.New(fault.Unauthorized, fault.CodeInvalidCredentials, "invalid username or password")
-	errRateLimited = fault.New(fault.TooMany, fault.CodeRateLimited, "too many attempts, try again later")
+	errCredentials     = fault.New(fault.Unauthorized, fault.CodeInvalidCredentials, "invalid username or password")
+	errCurrentPassword = fault.Validation("current_password", "current password is incorrect")
+	errRateLimited     = fault.New(fault.TooMany, fault.CodeRateLimited, "too many attempts, try again later")
 )

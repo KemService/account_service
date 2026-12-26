@@ -23,6 +23,7 @@ type Players interface {
 	Get(ctx context.Context, id string) (player.Player, error)
 	FindByUsername(ctx context.Context, username string) (player.Player, error)
 	LockActive(ctx context.Context, id string) error
+	LockForUpdate(ctx context.Context, id string) error
 	Archive(ctx context.Context, id string) (player.Archived, error)
 	MarkEmailVerified(ctx context.Context, id, email string) (bool, error)
 	FindByVerifiedEmail(ctx context.Context, email string) (player.Player, error)
@@ -157,7 +158,8 @@ func (s *Service) Login(ctx context.Context, username, password string) (player.
 		return none, Tokens{}, err
 	}
 	key := "player_login:" + player.NormalizeUsername(username) + ":" + httpx.ClientFrom(ctx).IP
-	if s.limiter.Count(key) >= s.opts.MaxFailures {
+	// Tính lần thử trước khi kiểm tra để các request song song không cùng lọt qua ngưỡng.
+	if s.limiter.Hit(key, s.opts.Window) > s.opts.MaxFailures {
 		return none, Tokens{}, errRateLimited
 	}
 
@@ -181,15 +183,28 @@ func (s *Service) Login(ctx context.Context, username, password string) (player.
 		return none, Tokens{}, err
 	}
 	if !known || !match {
-		s.limiter.Hit(key, s.opts.Window)
 		return none, Tokens{}, errCredentials
 	}
 	s.limiter.Reset(key)
 	if err := s.bans.CheckAccount(ctx, p.ID); err != nil {
 		return none, Tokens{}, err
 	}
-	tokens, err := s.open(ctx, p.ID)
-	return p, tokens, err
+	var tokens Tokens
+	err = s.db.InTx(ctx, func(ctx context.Context) error {
+		if tokens, err = s.open(ctx, p.ID); err != nil {
+			return err
+		}
+		// Đọc lại sau khi open đã khóa người chơi: mật khẩu vừa bị đổi thì bỏ phiên vừa tạo.
+		current, err := s.store.passwordHash(ctx, p.ID)
+		if err == nil && current != hash {
+			return errCredentials
+		}
+		return err
+	})
+	if err != nil {
+		return none, Tokens{}, err
+	}
+	return p, tokens, nil
 }
 
 // Refresh đổi refresh token lấy cặp mới.
@@ -228,12 +243,11 @@ func (s *Service) checkPassword(ctx context.Context, playerID, password string) 
 		return err
 	}
 	key := "player_password:" + playerID
-	if s.limiter.Count(key) >= s.opts.MaxFailures {
+	if s.limiter.Hit(key, s.opts.Window) > s.opts.MaxFailures {
 		return errRateLimited
 	}
 	if ok, err := security.VerifyPassword(password, hash); err != nil || !ok {
-		s.limiter.Hit(key, s.opts.Window)
-		return fault.Validation("current_password", "current password is incorrect")
+		return errCurrentPassword
 	}
 	s.limiter.Reset(key)
 	return nil
@@ -245,6 +259,10 @@ func (s *Service) ChangePassword(ctx context.Context, playerID, keepSession, cur
 	if err := security.CheckNewPassword("new_password", next); err != nil {
 		return err
 	}
+	verified, err := s.store.passwordHash(ctx, playerID)
+	if err != nil {
+		return err
+	}
 	if err := s.checkPassword(ctx, playerID, current); err != nil {
 		return err
 	}
@@ -253,6 +271,17 @@ func (s *Service) ChangePassword(ctx context.Context, playerID, keepSession, cur
 		return err
 	}
 	return s.db.InTx(ctx, func(ctx context.Context) error {
+		if err := s.players.LockForUpdate(ctx, playerID); err != nil {
+			return err
+		}
+		// Mật khẩu có thể vừa được đặt lại sau lúc kiểm tra ở trên.
+		latest, err := s.store.passwordHash(ctx, playerID)
+		if err != nil {
+			return err
+		}
+		if latest != verified {
+			return errCurrentPassword
+		}
 		methods, err := s.store.methods(ctx, playerID, true)
 		if err != nil {
 			return err

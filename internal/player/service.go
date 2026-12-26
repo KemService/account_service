@@ -135,6 +135,18 @@ func (s *Service) archived(ctx context.Context, at time.Time) (Archived, error) 
 // Gọi trong transaction để tài khoản không bị lưu trữ trước khi transaction xong.
 func (s *Service) LockActive(ctx context.Context, id string) error {
 	at, err := s.store.lockActive(ctx, id)
+	return s.rejectArchived(ctx, at, err)
+}
+
+// LockForUpdate như LockActive nhưng các transaction cùng gọi phải chờ nhau; dùng khi đổi cách đăng nhập.
+// Gọi đầu transaction, trước khi khóa dòng của bảng khác. Trả ACCOUNT_ARCHIVED thì dòng vẫn được giữ khóa.
+func (s *Service) LockForUpdate(ctx context.Context, id string) error {
+	at, err := s.store.lockForUpdate(ctx, id)
+	return s.rejectArchived(ctx, at, err)
+}
+
+// rejectArchived trả lỗi ACCOUNT_ARCHIVED nếu at khác nil.
+func (s *Service) rejectArchived(ctx context.Context, at *time.Time, err error) error {
 	if err != nil || at == nil {
 		return err
 	}

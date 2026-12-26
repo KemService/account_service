@@ -217,7 +217,7 @@ func (s *Service) ResetPassword(ctx context.Context, email, code, next string) e
 		return err
 	}
 	err = s.db.InTx(ctx, func(ctx context.Context) error {
-		if err := s.players.LockActive(ctx, p.ID); err != nil {
+		if err := s.players.LockForUpdate(ctx, p.ID); err != nil {
 			return err
 		}
 		if err := s.store.consumeCode(ctx, p.ID, purposeReset, hash); err != nil {

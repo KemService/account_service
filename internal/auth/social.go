@@ -164,6 +164,9 @@ func (s *Service) Link(ctx context.Context, playerID, provider, token, password 
 		return errIdentityInUse
 	}
 	return s.db.InTx(ctx, func(ctx context.Context) error {
+		if err := s.players.LockForUpdate(ctx, playerID); err != nil {
+			return err
+		}
 		if err := s.store.addIdentity(ctx, playerID, provider, identity.Subject); err != nil {
 			return err
 		}

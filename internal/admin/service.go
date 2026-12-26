@@ -139,7 +139,8 @@ func (s *Service) Login(ctx context.Context, username, password string) (User, s
 	}
 	username = strings.TrimSpace(username)
 	key := "admin_login:" + strings.ToLower(username) + ":" + httpx.ClientFrom(ctx).IP
-	if s.limiter.Count(key) >= s.opts.MaxFailures {
+	// Tính lần thử trước khi kiểm tra để các request song song không cùng lọt qua ngưỡng.
+	if s.limiter.Hit(key, s.opts.Window) > s.opts.MaxFailures {
 		return User{}, "", errRateLimited
 	}
 	u, err := s.store.byUsername(ctx, username)
@@ -156,7 +157,6 @@ func (s *Service) Login(ctx context.Context, username, password string) (User, s
 		return User{}, "", err
 	}
 	if !found || !match {
-		s.limiter.Hit(key, s.opts.Window)
 		s.audit.Record(ctx, "admin.login_failed", "admin", u.ID, map[string]any{"username": username})
 		return User{}, "", errCredentials
 	}
@@ -219,7 +219,7 @@ func (s *Service) ChangePassword(ctx context.Context, id, keepSession, current, 
 		return err
 	}
 	key := "admin_password:" + id
-	if s.limiter.Count(key) >= s.opts.MaxFailures {
+	if s.limiter.Hit(key, s.opts.Window) > s.opts.MaxFailures {
 		return errRateLimited
 	}
 	u, err := s.store.byID(ctx, id)
@@ -227,7 +227,6 @@ func (s *Service) ChangePassword(ctx context.Context, id, keepSession, current, 
 		return err
 	}
 	if ok, err := security.VerifyPassword(current, u.PasswordHash); err != nil || !ok {
-		s.limiter.Hit(key, s.opts.Window)
 		return fault.Validation("current_password", "current password is incorrect")
 	}
 	s.limiter.Reset(key)
@@ -271,8 +270,18 @@ func (s *Service) List(ctx context.Context, f Filter, page httpx.Page) ([]User, 
 	return s.store.list(ctx, f, page)
 }
 
-// change áp dụng một câu UPDATE lên tài khoản không phải root, chỉ khi đúng trạng thái.
+// change gọi apply rồi ghi nhật ký.
 func (s *Service) change(ctx context.Context, id, action, sql string, args ...any) (User, error) {
+	u, err := s.apply(ctx, id, sql, args...)
+	if err != nil {
+		return User{}, err
+	}
+	s.record(ctx, action, u)
+	return u, nil
+}
+
+// apply chạy một câu UPDATE lên tài khoản không phải root, chỉ khi đúng trạng thái.
+func (s *Service) apply(ctx context.Context, id, sql string, args ...any) (User, error) {
 	if _, err := s.store.byID(ctx, id); err != nil {
 		return User{}, err
 	}
@@ -284,10 +293,13 @@ func (s *Service) change(ctx context.Context, id, action, sql string, args ...an
 	if err != nil {
 		return User{}, err
 	}
-	s.audit.Record(ctx, action, "admin", id,
+	return u, nil
+}
+
+func (s *Service) record(ctx context.Context, action string, u User) {
+	s.audit.Record(ctx, action, "admin", u.ID,
 		map[string]any{"username": u.Username, "status": u.Status, "can_read": u.CanRead, "can_write": u.CanWrite,
 			"can_manage_keys": u.CanManageKeys})
-	return u, nil
 }
 
 // Approve duyệt tài khoản chờ, cấp quyền đọc.
@@ -306,11 +318,20 @@ func (s *Service) SetDisabled(ctx context.Context, id string, disabled bool) (Us
 	if !disabled {
 		return s.change(ctx, id, "admin.enable", `UPDATE admin_users SET status='active' WHERE status='disabled'`)
 	}
-	u, err := s.change(ctx, id, "admin.disable", `UPDATE admin_users SET status='disabled' WHERE status='active'`)
+	var u User
+	err := s.db.InTx(ctx, func(ctx context.Context) error {
+		var err error
+		if u, err = s.apply(ctx, id, `UPDATE admin_users SET status='disabled' WHERE status='active'`); err != nil {
+			return err
+		}
+		return s.store.deleteExcept(ctx, id, "")
+	})
 	if err != nil {
-		return u, err
+		return User{}, err
 	}
-	return u, s.store.deleteExcept(ctx, id, "")
+	// Ghi sau khi commit để nhật ký không nói tới thay đổi đã rollback.
+	s.record(ctx, "admin.disable", u)
+	return u, nil
 }
 
 // SetPermissions cấp hoặc thu quyền ghi và quyền quản lý key; nil là giữ nguyên.

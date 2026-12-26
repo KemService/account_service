@@ -92,6 +92,17 @@ func (s store) lockActive(ctx context.Context, id string) (*time.Time, error) {
 	return at, err
 }
 
+// lockForUpdate như lockActive nhưng loại trừ mọi transaction khác cũng khóa dòng này.
+// NO KEY UPDATE vẫn cho chèn dòng ở bảng tham chiếu tới người chơi.
+func (s store) lockForUpdate(ctx context.Context, id string) (*time.Time, error) {
+	var at *time.Time
+	err := s.db.Q(ctx).QueryRow(ctx, `SELECT archived_at FROM players WHERE id=$1 FOR NO KEY UPDATE`, id).Scan(&at)
+	if postgres.NoRows(err) {
+		return nil, fault.Missing("player")
+	}
+	return at, err
+}
+
 // archive giữ mốc cũ nếu tài khoản đã được lưu trữ.
 func (s store) archive(ctx context.Context, id string) (Player, error) {
 	return scan(s.db.Q(ctx).QueryRow(ctx,

@@ -120,6 +120,12 @@ func (s *Service) FacebookDeletion(ctx context.Context, signedRequest string) (s
 		if playerID == "" {
 			return s.store.addDeletion(ctx, code, "")
 		}
+		// Khóa người chơi trước credentials, cùng thứ tự với đổi mật khẩu. Đã lưu trữ vẫn xử lý tiếp.
+		err = s.players.LockForUpdate(ctx, playerID)
+		var archived *fault.Error
+		if err != nil && !(errors.As(err, &archived) && archived.Code == fault.CodeAccountArchived) {
+			return err
+		}
 		methods, err := s.store.methods(ctx, playerID, true)
 		if err != nil {
 			return err
