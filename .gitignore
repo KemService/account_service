@@ -38,3 +38,9 @@ graphify-out/
 .claude
 .cursor
 .codex
+.agents
+
+# Web build
+node_modules/
+web/admin/dist/
+*.tsbuildinfo

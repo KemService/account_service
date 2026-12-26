@@ -1,0 +1,10 @@
+.git
+.env
+.env.*
+graphify-out
+.claude
+.codex
+.cursor
+.agents
+**/node_modules
+web/admin/dist

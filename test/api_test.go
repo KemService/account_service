@@ -1,0 +1,307 @@
+// Package test chạy toàn bộ API trên PostgreSQL thật (đặt TEST_DATABASE_URL).
+package test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"testing"
+	"time"
+
+	"github.com/KemService/account_service/internal/app"
+	"github.com/KemService/account_service/internal/platform/config"
+	"github.com/KemService/account_service/internal/platform/postgres"
+	"github.com/KemService/account_service/migrations"
+)
+
+const secret = "test-service-secret-123456"
+
+type response struct {
+	Status  int
+	Success bool            `json:"success"`
+	Code    string          `json:"code"`
+	Message *string         `json:"message"`
+	Data    json.RawMessage `json:"data"`
+}
+
+type env struct {
+	public, admin, internal *httptest.Server
+	db                      *postgres.DB
+}
+
+// setup tạo một schema riêng để test không đụng dữ liệu khác.
+func setup(t *testing.T) env {
+	t.Helper()
+	dsn := os.Getenv("TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("TEST_DATABASE_URL is not set")
+	}
+	ctx := context.Background()
+	base, err := postgres.Open(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	schema := fmt.Sprintf("test_%d", time.Now().UnixNano())
+	if _, err := base.Pool.Exec(ctx, "CREATE SCHEMA "+schema); err != nil {
+		t.Fatal(err)
+	}
+	u, err := url.Parse(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := u.Query()
+	q.Set("search_path", schema)
+	u.RawQuery = q.Encode()
+	db, err := postgres.Open(ctx, u.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		db.Close()
+		_, _ = base.Pool.Exec(ctx, "DROP SCHEMA "+schema+" CASCADE")
+		base.Close()
+	})
+	// Chạy hai lần: lần sau phải không làm gì.
+	for range 2 {
+		if err := db.Migrate(ctx, migrations.Files); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h, err := app.Build(ctx, &config.Config{
+		ServiceSecret: secret, AccessTTL: time.Hour, RefreshTTL: 24 * time.Hour,
+		LoginMaxFailures: 3, LoginWindow: time.Minute, IPPerMinute: 1000,
+		AdminInitUser: "root", AdminInitPassword: "root-password", AdminSessionTTL: time.Hour,
+		AdminWebDir: t.TempDir(),
+	}, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := env{httptest.NewServer(h.Public), httptest.NewServer(h.Admin), httptest.NewServer(h.Internal), db}
+	t.Cleanup(func() { e.public.Close(); e.admin.Close(); e.internal.Close() })
+	return e
+}
+
+func call(t *testing.T, client *http.Client, method, target, bearer string, body any) response {
+	t.Helper()
+	var buf bytes.Buffer
+	if body != nil {
+		if err := json.NewEncoder(&buf).Encode(body); err != nil {
+			t.Fatal(err)
+		}
+	}
+	req, err := http.NewRequest(method, target, &buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("X-Requested-With", "XMLHttpRequest")
+	if bearer != "" {
+		req.Header.Set("Authorization", "Bearer "+bearer)
+	}
+	res, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	out := response{Status: res.StatusCode}
+	if err := json.NewDecoder(res.Body).Decode(&out); err != nil {
+		t.Fatalf("%s %s: status %d: %v", method, target, res.StatusCode, err)
+	}
+	return out
+}
+
+func expect(t *testing.T, r response, status int, code string) response {
+	t.Helper()
+	if r.Status != status || r.Code != code || r.Success != (status < 300) || r.Message == nil || len(r.Data) == 0 {
+		t.Fatalf("got %d %s %s, want %d %s", r.Status, r.Code, r.Data, status, code)
+	}
+	return r
+}
+
+func decode[T any](t *testing.T, r response) T {
+	t.Helper()
+	var v T
+	if err := json.Unmarshal(r.Data, &v); err != nil {
+		t.Fatal(err)
+	}
+	return v
+}
+
+type m = map[string]any
+
+type tokens struct {
+	Player struct {
+		ID string `json:"id"`
+	} `json:"player"`
+	AccessToken  string `json:"access_token"`
+	RefreshToken string `json:"refresh_token"`
+}
+
+type item struct {
+	ID      string `json:"id"`
+	Current bool   `json:"current"`
+}
+
+func browser(t *testing.T) *http.Client {
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &http.Client{Jar: jar}
+}
+
+func TestPlayerSessionsAndContract(t *testing.T) {
+	e := setup(t)
+	c := http.DefaultClient
+	root := browser(t)
+	api := e.public.URL + "/api/v1"
+	adm := e.admin.URL + "/api/admin"
+	expect(t, call(t, root, "POST", adm+"/auth/login", "", m{"username": "root", "password": "root-password"}), 200, "OK")
+
+	cred := m{"username": "Player.One", "password": "password-1"}
+	first := decode[tokens](t, expect(t, call(t, c, "POST", api+"/auth/register", "", cred), 201, "OK"))
+	expect(t, call(t, c, "POST", api+"/auth/register", "", cred), 409, "USERNAME_TAKEN")
+	second := decode[tokens](t, expect(t, call(t, c, "POST", api+"/auth/login", "", cred), 200, "OK"))
+
+	// Hồ sơ: tên và email để trống lúc đăng ký, sửa sau.
+	expect(t, call(t, c, "PATCH", api+"/me", first.AccessToken, m{"display_name": "One", "email": "one@example.com"}), 200, "OK")
+	expect(t, call(t, c, "PATCH", api+"/me", first.AccessToken, m{"email": "bad"}), 400, "VALIDATION_ERROR")
+
+	// Phiên: thấy hai thiết bị, đổi mật khẩu đăng xuất thiết bị kia.
+	list := decode[[]item](t, expect(t, call(t, c, "GET", api+"/auth/sessions", first.AccessToken, nil), 200, "OK"))
+	if len(list) != 2 {
+		t.Fatalf("sessions = %d", len(list))
+	}
+	expect(t, call(t, c, "POST", api+"/auth/password", first.AccessToken, m{"current_password": "password-1", "new_password": "password-2"}), 200, "OK")
+	expect(t, call(t, c, "GET", api+"/me", second.AccessToken, nil), 401, "INVALID_TOKEN")
+	expect(t, call(t, c, "GET", api+"/me", first.AccessToken, nil), 200, "OK")
+
+	// Refresh xoay vòng: token cũ không dùng lại được.
+	renewed := decode[tokens](t, expect(t, call(t, c, "POST", api+"/auth/refresh", "", m{"refresh_token": first.RefreshToken}), 200, "OK"))
+	expect(t, call(t, c, "POST", api+"/auth/refresh", "", m{"refresh_token": first.RefreshToken}), 401, "INVALID_TOKEN")
+	access := renewed.AccessToken
+
+	game := decode[item](t, expect(t, call(t, root, "POST", adm+"/games", "", m{"code": "chess", "name": "Chess"}), 201, "OK"))
+
+	auth := e.internal.URL + "/internal/users/authenticate"
+	verify := func(token, code string) response {
+		return call(t, c, "POST", auth, secret, m{"access_token": token, "game_code": code})
+	}
+	expect(t, call(t, c, "POST", auth, "wrong", m{"access_token": access, "game_code": "chess"}), 401, "UNAUTHORIZED")
+	expect(t, verify(access, ""), 400, "INVALID_REQUEST")
+	expect(t, verify("nope", "chess"), 403, "INVALID_TOKEN")
+	expect(t, verify(access, "unknown"), 400, "INVALID_REQUEST")
+	got := expect(t, verify(access, "chess"), 200, "OK")
+	if want := fmt.Sprintf(`{"user_id":"%s","user_data":{}}`, first.Player.ID); string(got.Data) != want {
+		t.Fatalf("data = %s", got.Data)
+	}
+	// user_data chưa có API ghi nên chèn thẳng vào DB.
+	if _, err := e.db.Pool.Exec(context.Background(),
+		`INSERT INTO player_game_data (player_id, game_id, user_data) VALUES ($1,$2,'{"mmr":1500}')`,
+		first.Player.ID, game.ID); err != nil {
+		t.Fatal(err)
+	}
+	// Admin chỉ được xem người chơi: không route nào cho sửa, kể cả root.
+	target := adm + "/players/" + first.Player.ID
+	for _, c := range []struct{ method, path string }{
+		{"PATCH", ""}, {"PUT", "/data/" + game.ID}, {"POST", "/password"}, {"DELETE", "/sessions"},
+	} {
+		expect(t, call(t, root, c.method, target+c.path, "", m{}), 404, "NOT_FOUND")
+	}
+	expect(t, call(t, root, "GET", target+"/data", "", nil), 200, "OK")
+	expect(t, call(t, root, "GET", target+"/sessions", "", nil), 200, "OK")
+	if got := expect(t, verify(access, "chess"), 200, "OK"); !bytes.Contains(got.Data, []byte(`"mmr":1500`)) {
+		t.Fatalf("data = %s", got.Data)
+	}
+	// /internal không nằm trên cổng public.
+	expect(t, call(t, c, "POST", e.public.URL+"/internal/users/authenticate", secret, m{}), 404, "NOT_FOUND")
+
+	// Ban theo game: chỉ game đó bị chặn.
+	bans := adm + "/players/" + first.Player.ID + "/bans"
+	gameBan := decode[item](t, expect(t, call(t, root, "POST", bans, "", m{"game_id": game.ID, "reason": "cheating", "duration_hours": 24}), 201, "OK"))
+	banned := expect(t, verify(access, "chess"), 403, "USER_BANNED")
+	if string(banned.Data) != "null" || !bytes.Contains([]byte(*banned.Message), []byte("cheating")) {
+		t.Fatalf("banned = %s %s", *banned.Message, banned.Data)
+	}
+	expect(t, call(t, c, "GET", api+"/me", access, nil), 200, "OK")
+	expect(t, call(t, root, "POST", adm+"/bans/"+gameBan.ID+"/lift", "", nil), 200, "OK")
+	expect(t, verify(access, "chess"), 200, "OK")
+
+	// Ban toàn cục vĩnh viễn: đăng nhập đúng mật khẩu nhận lý do; sai mật khẩu thì không.
+	expect(t, call(t, root, "POST", bans, "", m{"reason": "fraud"}), 201, "OK")
+	login := expect(t, call(t, c, "POST", api+"/auth/login", "", m{"username": "player.one", "password": "password-2"}), 403, "USER_BANNED")
+	if !bytes.Contains(login.Data, []byte(`"reason":"fraud"`)) {
+		t.Fatalf("data = %s", login.Data)
+	}
+	expect(t, call(t, c, "GET", api+"/me", access, nil), 403, "USER_BANNED")
+	expect(t, verify(access, "chess"), 403, "USER_BANNED")
+	expect(t, call(t, c, "POST", api+"/auth/logout", access, nil), 200, "OK")
+
+	// Khóa tạm sau nhiều lần sai.
+	wrong := m{"username": "player.one", "password": "wrong-password"}
+	for range 3 {
+		expect(t, call(t, c, "POST", api+"/auth/login", "", wrong), 401, "INVALID_CREDENTIALS")
+	}
+	expect(t, call(t, c, "POST", api+"/auth/login", "", wrong), 429, "RATE_LIMITED")
+
+	expect(t, call(t, root, "GET", adm+"/players?q=one", "", nil), 200, "OK")
+	expect(t, call(t, root, "GET", adm+"/audit-logs", "", nil), 200, "OK")
+}
+
+func TestAdminApproval(t *testing.T) {
+	e := setup(t)
+	adm := e.admin.URL + "/api/admin"
+	root, staff := browser(t), browser(t)
+	expect(t, call(t, root, "POST", adm+"/auth/login", "", m{"username": "root", "password": "root-password"}), 200, "OK")
+
+	form := m{"username": "staff", "password": "staff-password"}
+	expect(t, call(t, staff, "POST", adm+"/auth/register", "", form), 400, "VALIDATION_ERROR")
+	form["display_name"], form["email"] = "Staff", "staff@example.com"
+	user := decode[item](t, expect(t, call(t, staff, "POST", adm+"/auth/register", "", form), 201, "OK"))
+
+	expect(t, call(t, staff, "GET", adm+"/auth/me", "", nil), 200, "OK")
+	expect(t, call(t, staff, "GET", adm+"/players", "", nil), 403, "PENDING_APPROVAL")
+	expect(t, call(t, root, "POST", adm+"/admins/"+user.ID+"/approve", "", nil), 200, "OK")
+	expect(t, call(t, staff, "GET", adm+"/players", "", nil), 200, "OK")
+	expect(t, call(t, staff, "POST", adm+"/games", "", m{"code": "x", "name": "X"}), 403, "FORBIDDEN")
+	expect(t, call(t, staff, "GET", adm+"/admins", "", nil), 403, "FORBIDDEN")
+	expect(t, call(t, root, "PATCH", adm+"/admins/"+user.ID+"/permissions", "", m{"can_write": true}), 200, "OK")
+	expect(t, call(t, staff, "POST", adm+"/games", "", m{"code": "x", "name": "X"}), 201, "OK")
+
+	// Đăng xuất máy khác và đổi mật khẩu.
+	other := browser(t)
+	cred := m{"username": "staff", "password": "staff-password"}
+	expect(t, call(t, other, "POST", adm+"/auth/login", "", cred), 200, "OK")
+	expect(t, call(t, staff, "DELETE", adm+"/auth/sessions", "", nil), 200, "OK")
+	expect(t, call(t, other, "GET", adm+"/auth/me", "", nil), 401, "UNAUTHENTICATED")
+	expect(t, call(t, other, "POST", adm+"/auth/login", "", cred), 200, "OK")
+	expect(t, call(t, staff, "POST", adm+"/auth/password", "", m{"current_password": "staff-password", "new_password": "staff-password-2"}), 200, "OK")
+	expect(t, call(t, other, "GET", adm+"/auth/me", "", nil), 401, "UNAUTHENTICATED")
+	expect(t, call(t, staff, "GET", adm+"/auth/sessions", "", nil), 200, "OK")
+
+	expect(t, call(t, root, "POST", adm+"/admins/"+user.ID+"/disable", "", nil), 200, "OK")
+	expect(t, call(t, staff, "GET", adm+"/auth/me", "", nil), 401, "UNAUTHENTICATED")
+	expect(t, call(t, root, "POST", adm+"/admins/"+user.ID+"/reject", "", nil), 409, "INVALID_STATUS_TRANSITION")
+
+	// Từ chối đăng ký là xóa tài khoản.
+	form["username"], form["email"] = "reject_me", "reject@example.com"
+	pending := decode[item](t, expect(t, call(t, browser(t), "POST", adm+"/auth/register", "", form), 201, "OK"))
+	expect(t, call(t, root, "POST", adm+"/admins/"+pending.ID+"/reject", "", nil), 200, "OK")
+	expect(t, call(t, root, "POST", adm+"/admins/"+pending.ID+"/approve", "", nil), 404, "NOT_FOUND")
+
+	// Thiếu header CSRF bị từ chối.
+	req, _ := http.NewRequest("POST", adm+"/auth/logout", nil)
+	res, err := root.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != 403 {
+		t.Fatalf("csrf status = %d", res.StatusCode)
+	}
+}

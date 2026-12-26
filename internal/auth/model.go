@@ -1,0 +1,34 @@
+// Package auth đăng ký, đăng nhập và quản lý phiên người chơi.
+package auth
+
+import (
+	"time"
+
+	"github.com/KemService/account_service/internal/platform/fault"
+)
+
+// Session là một thiết bị đang đăng nhập.
+type Session struct {
+	ID         string    `json:"id"`
+	IP         string    `json:"ip"`
+	UserAgent  string    `json:"user_agent"`
+	CreatedAt  time.Time `json:"created_at"`
+	LastUsedAt time.Time `json:"last_used_at"`
+	ExpiresAt  time.Time `json:"expires_at"`
+	Current    bool      `json:"current"`
+}
+
+// Tokens là cặp token trả cho client. ExpiresIn tính bằng giây.
+type Tokens struct {
+	AccessToken  string `json:"access_token"`
+	RefreshToken string `json:"refresh_token"`
+	ExpiresIn    int    `json:"expires_in"`
+}
+
+var (
+	// ErrInvalidToken là token sai, hết hạn hoặc đã thu hồi.
+	ErrInvalidToken = fault.New(fault.Unauthorized, "INVALID_TOKEN", "session is invalid or expired")
+
+	errCredentials = fault.New(fault.Unauthorized, "INVALID_CREDENTIALS", "invalid username or password")
+	errRateLimited = fault.New(fault.TooMany, "RATE_LIMITED", "too many attempts, try again later")
+)

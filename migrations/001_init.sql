@@ -1,0 +1,111 @@
+CREATE TABLE players (
+    id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    username     text NOT NULL,
+    display_name text NOT NULL DEFAULT '',
+    email        text NOT NULL DEFAULT '',
+    created_at   timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT players_username_format CHECK (username ~ '^[a-z0-9_.]{3,32}$')
+);
+CREATE UNIQUE INDEX players_username_uq ON players (username);
+CREATE UNIQUE INDEX players_email_uq ON players (lower(email)) WHERE email <> '';
+
+-- Mỗi cách đăng nhập một dòng. Với provider 'password', subject là id người chơi.
+CREATE TABLE player_credentials (
+    player_id   uuid NOT NULL REFERENCES players (id) ON DELETE CASCADE,
+    provider    text NOT NULL,
+    subject     text NOT NULL,
+    secret_hash text NOT NULL DEFAULT '',
+    PRIMARY KEY (player_id, provider),
+    UNIQUE (provider, subject)
+);
+
+CREATE TABLE player_sessions (
+    id                 uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    player_id          uuid NOT NULL REFERENCES players (id) ON DELETE CASCADE,
+    access_hash        text NOT NULL UNIQUE,
+    refresh_hash       text NOT NULL UNIQUE,
+    access_expires_at  timestamptz NOT NULL,
+    refresh_expires_at timestamptz NOT NULL,
+    ip                 text NOT NULL DEFAULT '',
+    user_agent         text NOT NULL DEFAULT '',
+    created_at         timestamptz NOT NULL DEFAULT now(),
+    last_used_at       timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX player_sessions_player_idx ON player_sessions (player_id);
+
+CREATE TABLE games (
+    id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    code       text NOT NULL UNIQUE,
+    name       text NOT NULL,
+    active     boolean NOT NULL DEFAULT true,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE player_game_data (
+    player_id  uuid NOT NULL REFERENCES players (id) ON DELETE CASCADE,
+    game_id    uuid NOT NULL REFERENCES games (id) ON DELETE CASCADE,
+    user_data  jsonb NOT NULL DEFAULT '{}'::jsonb,
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (player_id, game_id),
+    CONSTRAINT player_game_data_object CHECK (jsonb_typeof(user_data) = 'object')
+);
+
+CREATE TABLE admin_users (
+    id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    username      text NOT NULL,
+    password_hash text NOT NULL,
+    display_name  text NOT NULL DEFAULT '',
+    email         text NOT NULL DEFAULT '',
+    is_root       boolean NOT NULL DEFAULT false,
+    status        text NOT NULL DEFAULT 'pending',
+    can_read      boolean NOT NULL DEFAULT false,
+    can_write     boolean NOT NULL DEFAULT false,
+    created_at    timestamptz NOT NULL DEFAULT now(),
+    last_login_at timestamptz,
+    CONSTRAINT admin_users_status CHECK (status IN ('pending', 'active', 'disabled')),
+    CONSTRAINT admin_users_write_implies_read CHECK (NOT can_write OR can_read),
+    CONSTRAINT admin_users_root CHECK (NOT is_root OR (status = 'active' AND can_read AND can_write))
+);
+CREATE UNIQUE INDEX admin_users_username_uq ON admin_users (lower(username));
+CREATE UNIQUE INDEX admin_users_email_uq ON admin_users (lower(email)) WHERE email <> '';
+CREATE UNIQUE INDEX admin_users_single_root_uq ON admin_users (is_root) WHERE is_root;
+
+CREATE TABLE admin_sessions (
+    id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    admin_id     uuid NOT NULL REFERENCES admin_users (id) ON DELETE CASCADE,
+    token_hash   text NOT NULL UNIQUE,
+    expires_at   timestamptz NOT NULL,
+    ip           text NOT NULL DEFAULT '',
+    user_agent   text NOT NULL DEFAULT '',
+    created_at   timestamptz NOT NULL DEFAULT now(),
+    last_used_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX admin_sessions_admin_idx ON admin_sessions (admin_id);
+
+-- game_id NULL là ban toàn cục; expires_at NULL là vĩnh viễn.
+CREATE TABLE bans (
+    id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    player_id  uuid NOT NULL REFERENCES players (id) ON DELETE CASCADE,
+    game_id    uuid REFERENCES games (id) ON DELETE CASCADE,
+    reason     text NOT NULL,
+    note       text NOT NULL DEFAULT '',
+    expires_at timestamptz,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    created_by text NOT NULL,
+    lifted_at  timestamptz,
+    lifted_by  text NOT NULL DEFAULT ''
+);
+CREATE INDEX bans_player_idx ON bans (player_id);
+
+CREATE TABLE audit_logs (
+    id          bigserial PRIMARY KEY,
+    actor_id    text NOT NULL DEFAULT '',
+    actor_name  text NOT NULL DEFAULT '',
+    action      text NOT NULL,
+    target_type text NOT NULL,
+    target_id   text NOT NULL DEFAULT '',
+    details     jsonb NOT NULL DEFAULT '{}'::jsonb,
+    ip          text NOT NULL DEFAULT '',
+    created_at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX audit_logs_created_idx ON audit_logs (created_at DESC);

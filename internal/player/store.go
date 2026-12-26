@@ -1,0 +1,95 @@
+package player
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/KemService/account_service/internal/platform/fault"
+	"github.com/KemService/account_service/internal/platform/httpx"
+	"github.com/KemService/account_service/internal/platform/postgres"
+)
+
+const columns = `id, username, display_name, email, created_at`
+
+type store struct{ db *postgres.DB }
+
+func scan(row pgx.Row) (Player, error) {
+	var p Player
+	err := row.Scan(&p.ID, &p.Username, &p.DisplayName, &p.Email, &p.CreatedAt)
+	if postgres.NoRows(err) {
+		return p, fault.Missing("player")
+	}
+	return p, conflict(err)
+}
+
+func conflict(err error) error {
+	switch name, ok := postgres.UniqueViolation(err); {
+	case ok && name == "players_email_uq":
+		return fault.New(fault.Conflict, "EMAIL_TAKEN", "email is already in use")
+	case ok:
+		return fault.New(fault.Conflict, "USERNAME_TAKEN", "username is already taken")
+	}
+	return err
+}
+
+func (s store) create(ctx context.Context, username, displayName, email string) (Player, error) {
+	return scan(s.db.Q(ctx).QueryRow(ctx,
+		`INSERT INTO players (username, display_name, email) VALUES ($1,$2,$3) RETURNING `+columns,
+		username, displayName, email))
+}
+
+func (s store) byID(ctx context.Context, id string) (Player, error) {
+	return scan(s.db.Q(ctx).QueryRow(ctx, `SELECT `+columns+` FROM players WHERE id=$1`, id))
+}
+
+func (s store) byUsername(ctx context.Context, username string) (Player, error) {
+	return scan(s.db.Q(ctx).QueryRow(ctx, `SELECT `+columns+` FROM players WHERE username=$1`, username))
+}
+
+func (s store) update(ctx context.Context, id string, p Profile) (Player, error) {
+	return scan(s.db.Q(ctx).QueryRow(ctx,
+		`UPDATE players SET display_name=COALESCE($2,display_name), email=COALESCE($3,email) WHERE id=$1 RETURNING `+columns,
+		id, p.DisplayName, p.Email))
+}
+
+func (s store) list(ctx context.Context, search string, page httpx.Page) ([]Player, int, error) {
+	pattern := "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(search) + "%"
+	const where = ` FROM players WHERE username ILIKE $1 OR display_name ILIKE $1 OR email ILIKE $1`
+	var total int
+	if err := s.db.Q(ctx).QueryRow(ctx, `SELECT count(*)`+where, pattern).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+	rows, err := s.db.Q(ctx).Query(ctx, `SELECT `+columns+where+` ORDER BY created_at DESC, id LIMIT $2 OFFSET $3`,
+		pattern, page.Size, page.Offset())
+	if err != nil {
+		return nil, 0, err
+	}
+	items, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Player, error) { return scan(r) })
+	return items, total, err
+}
+
+func (s store) gameData(ctx context.Context, playerID string) ([]GameData, error) {
+	rows, err := s.db.Q(ctx).Query(ctx,
+		`SELECT game_id, user_data, updated_at FROM player_game_data WHERE player_id=$1 ORDER BY game_id`, playerID)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (GameData, error) {
+		var d GameData
+		err := r.Scan(&d.GameID, &d.UserData, &d.UpdatedAt)
+		return d, err
+	})
+}
+
+func (s store) userData(ctx context.Context, playerID, gameID string) (json.RawMessage, error) {
+	var data json.RawMessage
+	err := s.db.Q(ctx).QueryRow(ctx,
+		`SELECT user_data FROM player_game_data WHERE player_id=$1 AND game_id=$2`, playerID, gameID).Scan(&data)
+	if postgres.NoRows(err) {
+		return json.RawMessage(`{}`), nil
+	}
+	return data, err
+}

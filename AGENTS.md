@@ -1,3 +1,22 @@
+## Bảo mật & Git (bắt buộc)
+- Không commit `.env`, secret, mật khẩu, file dump DB hay build artifact.
+- Cấu hình qua biến môi trường, khai báo mẫu trong `.env.example`.
+- Không ghi log hay trả về mật khẩu, token, `SERVICE_SECRET`. DB chỉ lưu băm của token.
+- SQL luôn dùng tham số; không tin `user_id` từ client.
+- `/internal` chỉ nằm trên cổng dịch vụ; không gắn vào cổng công khai.
+
+## Cấu trúc mã
+- Chia theo tính năng: `internal/<module>/`; hạ tầng ở `internal/platform/`; chỉ `internal/app/` ghép module.
+- Module tự quản bảng của mình; cần dữ liệu module khác thì gọi qua interface khai báo ở phía dùng. Ngoại lệ: khóa ngoại trong migration.
+- `platform/` không import module nghiệp vụ. Không tạo package `utils`/`common`.
+- Migration đã phát hành thì không sửa; thêm file số tiếp theo.
+- Đổi `/internal/users/authenticate` phải giữ hợp đồng trong `docs/integration/matchmaking.md`.
+
+## Trang Admin
+- Web chỉ hiển thị và gọi API; quyền và nghiệp vụ nằm ở API.
+- Admin chỉ xem hồ sơ, game data, phiên của người chơi; không sửa, không đặt lại mật khẩu (chỉ ban/gỡ ban).
+- Theme light, toàn bộ tiếng Anh, switch thay checkbox, card mở/đóng được, mỗi card một dòng.
+
 ## graphify
 
 This project has a knowledge graph at graphify-out/ with god nodes, community structure, and cross-file relationships.
