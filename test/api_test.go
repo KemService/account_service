@@ -77,7 +77,8 @@ func setup(t *testing.T) env {
 		AccessTTL: time.Hour, RefreshTTL: 24 * time.Hour,
 		LoginMaxFailures: 3, LoginWindow: time.Minute, IPPerMinute: 1000,
 		AdminInitUser: "root", AdminInitPassword: "root-password", AdminSessionTTL: time.Hour,
-		AdminWebDir: t.TempDir(),
+		AdminWebDir:  t.TempDir(),
+		PublicAPIURL: "https://api.example.com", InternalAPIURL: "http://account:8092",
 	}, db)
 	if err != nil {
 		t.Fatal(err)
@@ -153,6 +154,18 @@ func browser(t *testing.T) *http.Client {
 		t.Fatal(err)
 	}
 	return &http.Client{Jar: jar}
+}
+
+func TestAPIURLs(t *testing.T) {
+	e := setup(t)
+	root := browser(t)
+	adm := e.admin.URL + "/api/admin"
+	expect(t, call(t, root, "GET", adm+"/api-urls", "", nil), 401, "UNAUTHENTICATED")
+	expect(t, call(t, root, "POST", adm+"/auth/login", "", m{"username": "root", "password": "root-password"}), 200, "OK")
+	got := decode[map[string]string](t, expect(t, call(t, root, "GET", adm+"/api-urls", "", nil), 200, "OK"))
+	if got["public_url"] != "https://api.example.com" || got["internal_url"] != "http://account:8092" {
+		t.Fatalf("api urls = %v", got)
+	}
 }
 
 func TestPlayerSessionsAndContract(t *testing.T) {

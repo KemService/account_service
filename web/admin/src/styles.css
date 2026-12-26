@@ -49,6 +49,10 @@ nav a[aria-current] { background: var(--accent-soft); color: var(--accent); font
 
 /* Bảng */
 .table-wrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; }
+.api-section { margin-bottom: 24px; }
+.api-section h2 { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+.url { user-select: all; white-space: nowrap; }
+.copy-status { position: sticky; top: 8px; z-index: 1; }
 table { width: 100%; border-collapse: collapse; text-align: left; }
 th, td { padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: middle; text-align: left; }
 thead th { font-size: .75rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); background: var(--hover); }

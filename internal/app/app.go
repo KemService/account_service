@@ -74,6 +74,9 @@ func Build(ctx context.Context, cfg *config.Config, db *postgres.DB) (Handlers, 
 	bans.RegisterAdmin(api, admins, auditLog, players)
 	auditLog.RegisterAdmin(api, admins)
 	keys.RegisterAdmin(api, admins, auditLog)
+	api.HandleFunc("GET /api/admin/api-urls", admins.Read(func(w http.ResponseWriter, r *http.Request) {
+		httpx.OK(w, map[string]string{"public_url": cfg.PublicAPIURL, "internal_url": cfg.InternalAPIURL})
+	}))
 	api.HandleFunc("/", httpx.NotFound)
 
 	adminMux := http.NewServeMux()

@@ -19,6 +19,10 @@ type Config struct {
 	AdminAddr    string
 	InternalAddr string
 
+	// Địa chỉ gốc bên ngoài của API, chỉ để hiển thị trên trang Admin.
+	PublicAPIURL   string
+	InternalAPIURL string
+
 	TrustProxy  bool
 	CORSOrigins []string
 
@@ -69,6 +73,10 @@ func Load() (*Config, error) {
 		return b
 	}
 
+	url := func(key, fallback string) string {
+		return strings.TrimRight(str(key, fallback), "/")
+	}
+
 	c := &Config{
 		DatabaseURL:    str("DATABASE_URL", ""),
 		MigrateOnStart: flag("DB_MIGRATE_ON_START", true),
@@ -77,6 +85,9 @@ func Load() (*Config, error) {
 		AdminAddr:    str("ADMIN_ADDR", "127.0.0.1:8091"),
 		InternalAddr: str("INTERNAL_ADDR", "127.0.0.1:8092"),
 		TrustProxy:   flag("TRUST_PROXY_HEADERS", false),
+
+		PublicAPIURL:   url("PUBLIC_API_URL", "http://localhost:8090"),
+		InternalAPIURL: url("INTERNAL_API_URL", "http://localhost:8092"),
 
 		AccessTTL:        time.Duration(num("ACCESS_TOKEN_TTL_MIN", 60)) * time.Minute,
 		RefreshTTL:       time.Duration(num("REFRESH_TOKEN_TTL_DAYS", 30)) * 24 * time.Hour,

@@ -1,7 +1,7 @@
 import { StrictMode, useCallback, useEffect, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
-  Ban, Boxes, Clock, Database, Gamepad2, KeyRound, KeySquare, LogOut, MonitorSmartphone, RefreshCw, ScrollText, Settings, ShieldCheck,
+  Ban, Boxes, Clock, Database, Gamepad2, KeyRound, KeySquare, Link, LogOut, MonitorSmartphone, RefreshCw, ScrollText, Settings, ShieldCheck,
   UserCog, UserRound, Users, type LucideIcon,
 } from 'lucide-react'
 import { api, type Admin } from './api'
@@ -9,6 +9,7 @@ import { Sidebar, type NavGroup } from './components/Sidebar'
 import { Loading } from './components/ui'
 import { MySessions, Password, Profile } from './pages/Account'
 import { Admins } from './pages/Admins'
+import { ApiUrls } from './pages/ApiUrls'
 import { Audit } from './pages/Audit'
 import { AuthPage } from './pages/Auth'
 import { Bans } from './pages/Bans'
@@ -72,12 +73,13 @@ function App() {
         { id: 'bans', label: 'Bans', icon: Ban, view: <Bans canWrite={user.can_write} /> },
         { id: 'game-data', label: 'Game data', icon: Database, view: <GameDataPage /> },
         { id: 'games', label: 'Games', icon: Gamepad2, view: <Games canWrite={user.can_write} /> },
+        ...(user.can_manage_keys ? [{ id: 'service-keys', label: 'Service keys', icon: KeySquare, view: <ServiceKeys /> }] : []),
       ],
     },
     {
       label: 'Administration', icon: Settings, items: [
         ...(user.is_root ? [{ id: 'admins', label: 'Admins', icon: ShieldCheck, view: <Admins /> }] : []),
-        ...(user.can_manage_keys ? [{ id: 'service-keys', label: 'Service keys', icon: KeySquare, view: <ServiceKeys /> }] : []),
+        { id: 'api-urls', label: 'API URLs', icon: Link, view: <ApiUrls /> },
         { id: 'audit', label: 'Audit log', icon: ScrollText, view: <Audit /> },
       ],
     },

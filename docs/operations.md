@@ -4,6 +4,8 @@
 
 Biến môi trường được liệt kê trong [`.env.example`](../.env.example). Khi chạy ngoài Docker còn có `DATABASE_URL`, `PUBLIC_ADDR`, `ADMIN_ADDR`, `INTERNAL_ADDR`, `ADMIN_WEB_DIR`, `DB_MIGRATE_ON_START`.
 
+`PUBLIC_API_URL` và `INTERNAL_API_URL` là địa chỉ gốc hiển thị ở trang **API URLs** (mọi admin đã duyệt đều xem được). Đặt khi dùng tên miền, reverse proxy hoặc khi dịch vụ gọi từ máy khác; hai biến này không đổi cổng nghe. Chạy ngoài Docker mà không đặt thì mặc định là `http://localhost:8090` và `http://localhost:8092`.
+
 ## Tài khoản Admin
 
 - Với người chơi, admin chỉ xem hồ sơ, game data và phiên; quyền ghi dùng để ban/gỡ ban và quản lý game.

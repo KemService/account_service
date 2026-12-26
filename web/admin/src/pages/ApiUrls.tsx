@@ -1,0 +1,70 @@
+import { Copy, Link, Server, Users } from 'lucide-react'
+import { api } from '../api'
+import { Badge, PageHeader, Table, useAction, useLoad } from '../components/ui'
+
+type Endpoint = [method: string, path: string, auth: string, description: string]
+
+const none = '—'
+const player = 'Bearer access_token'
+
+// Khớp với docs/api/client.md và internal/verify/verify.go; thêm route thì thêm ở đây.
+const userApi: Endpoint[] = [
+  ['POST', '/api/v1/auth/register', none, 'Create a player account'],
+  ['POST', '/api/v1/auth/login', none, 'Sign in and get tokens'],
+  ['POST', '/api/v1/auth/refresh', none, 'Exchange a refresh token for new tokens'],
+  ['POST', '/api/v1/auth/logout', player, 'Sign out this device'],
+  ['POST', '/api/v1/auth/password', player, 'Change password'],
+  ['GET', '/api/v1/auth/sessions', player, 'List signed-in devices'],
+  ['DELETE', '/api/v1/auth/sessions/{id}', player, 'Sign out one device'],
+  ['DELETE', '/api/v1/auth/sessions', player, 'Sign out all other devices'],
+  ['GET', '/api/v1/me', player, 'Get profile'],
+  ['PATCH', '/api/v1/me', player, 'Update profile'],
+  ['GET', '/healthz', none, 'Health check'],
+]
+
+const serviceApi: Endpoint[] = [
+  ['POST', '/internal/users/authenticate', 'Bearer SECRET_KEY', 'Verify a player token for a game'],
+  ['GET', '/healthz', none, 'Health check'],
+]
+
+export function ApiUrls() {
+  const urls = useLoad(() => api<{ public_url: string; internal_url: string }>('GET', '/api-urls'), [])
+  const copy = useAction()
+
+  const section = (title: string, Icon: typeof Users, base: string, endpoints: Endpoint[]) => (
+    <section className="api-section">
+      <h2><Icon size={18} />{title}</h2>
+      <Table head={['Method', 'URL', 'Authorization', 'Description', '']}>
+        {endpoints.map(([method, path, auth, description]) => (
+          <tr key={method + path}>
+            <td><Badge>{method}</Badge></td>
+            <td><code className="url">{base + path}</code></td>
+            <td>{auth === none ? none : <code>{auth}</code>}</td>
+            <td>{description}</td>
+            <td>
+              <button type="button" className="icon-button" aria-label={`Copy ${method} ${path} URL`} title="Copy URL"
+                disabled={copy.busy}
+                onClick={() => void copy.run(() => navigator.clipboard.writeText(base + path), `Copied ${base + path}`)}>
+                <Copy size={16} />
+              </button>
+            </td>
+          </tr>
+        ))}
+      </Table>
+    </section>
+  )
+
+  return (
+    <>
+      <PageHeader icon={Link} title="API URLs" />
+      {urls.status}
+      <div className="copy-status">{copy.status}</div>
+      {urls.data && (
+        <>
+          {section('User API', Users, urls.data.public_url, userApi)}
+          {section('Service API', Server, urls.data.internal_url, serviceApi)}
+        </>
+      )}
+    </>
+  )
+}
