@@ -10,7 +10,7 @@
 | 400 | `INVALID_REQUEST` | Body không phải JSON object |
 | 400 | `INVALID_CODE` | Mã email sai, hết hạn, đã dùng hoặc nhập sai quá 5 lần |
 | 401 | `INVALID_CREDENTIALS` | Sai username, mật khẩu hoặc `guest_token` |
-| 401 | `INVALID_TOKEN` | Token hết hạn hoặc đã thu hồi: thử refresh, rồi đăng nhập lại |
+| 401 | `INVALID_TOKEN` | Token hết hạn hoặc đã thu hồi: thử refresh, rồi đăng nhập lại. Với [data token](game-data.md#data-token) (cả token đã ghi): xin token mới |
 | 401 | `SOCIAL_TOKEN_INVALID` | Token Google, Facebook, Apple sai, hết hạn hoặc không thuộc tài khoản này: đăng nhập lại bằng SDK |
 | 403 | `USER_BANNED` | Bị ban. `data` là `{"reason":"...","expires_at":null}`; `null` là vĩnh viễn |
 | 403 | `ACCOUNT_ARCHIVED` | Tài khoản đã yêu cầu xóa. `data` là `{"archived_at":"...","deletable_at":"..."}`: liên hệ hỗ trợ để khôi phục |

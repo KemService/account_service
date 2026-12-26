@@ -83,6 +83,20 @@ CREATE TABLE player_game_data (
     CONSTRAINT player_game_data_object CHECK (jsonb_typeof(user_data) = 'object')
 );
 
+-- Token đọc user_data và ghi một lần; chỉ lưu băm, xóa khi đã ghi hoặc hết hạn.
+CREATE TABLE data_tokens (
+    token_hash text PRIMARY KEY,
+    player_id  uuid NOT NULL REFERENCES players (id) ON DELETE CASCADE,
+    game_id    uuid NOT NULL REFERENCES games (id) ON DELETE CASCADE,
+    -- Phiên đã tạo token, mất phiên thì mất token; NULL là do dịch vụ tạo.
+    session_id uuid REFERENCES player_sessions (id) ON DELETE CASCADE,
+    expires_at timestamptz NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX data_tokens_expires_idx ON data_tokens (expires_at);
+CREATE INDEX data_tokens_player_idx ON data_tokens (player_id);
+CREATE INDEX data_tokens_session_idx ON data_tokens (session_id);
+
 CREATE TABLE admin_users (
     id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     username      text NOT NULL,

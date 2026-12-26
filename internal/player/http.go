@@ -21,6 +21,7 @@ type Bans interface {
 // Games tìm game đang bật.
 type Games interface {
 	ActiveByCode(ctx context.Context, code string) (game.Game, error)
+	ActiveByID(ctx context.Context, id string) (game.Game, error)
 }
 
 // GameBans kiểm tra lệnh cấm của một game.
@@ -51,17 +52,23 @@ func ownGame(r *http.Request, games Games, bans GameBans) (game.Game, error) {
 
 // RegisterPublic gắn route của người chơi; guard yêu cầu access token hợp lệ.
 func (s *Service) RegisterPublic(mux *http.ServeMux, guard func(http.HandlerFunc) http.HandlerFunc, games Games, bans GameBans, confirm PasswordConfirm) {
+	s.registerDataTokenUse(mux, games, bans)
 	mux.HandleFunc("GET /api/v1/me/data/{game_code}", guard(func(w http.ResponseWriter, r *http.Request) {
 		g, err := ownGame(r, games, bans)
+		var ttl time.Duration
+		if err == nil {
+			ttl, err = dataTokenQuery(r)
+		}
+		actor := httpx.ActorFrom(r.Context())
 		var data Snapshot
 		if err == nil {
-			data, err = s.UserData(r.Context(), httpx.ActorFrom(r.Context()).ID, g.ID)
+			data, err = s.UserData(r.Context(), actor.ID, g.ID)
 		}
 		if err != nil {
 			httpx.Error(w, r, err)
 			return
 		}
-		httpx.OK(w, data)
+		s.writeData(w, r, data, actor.ID, g.ID, actor.SessionID, ttl)
 	}))
 	mux.HandleFunc("PUT /api/v1/me/data/{game_code}", guard(func(w http.ResponseWriter, r *http.Request) {
 		g, err := ownGame(r, games, bans)
@@ -115,8 +122,8 @@ func (s *Service) RegisterPublic(mux *http.ServeMux, guard func(http.HandlerFunc
 }
 
 // RegisterInternal gắn route cho dịch vụ game đọc và ghi user_data; guard yêu cầu SECRET_KEY.
-// Người chơi bị ban vẫn đọc ghi được, ví dụ kết quả trận kết thúc sau khi bị ban.
-func (s *Service) RegisterInternal(mux *http.ServeMux, guard func(http.HandlerFunc) http.HandlerFunc, games Games) {
+// Người chơi bị ban vẫn đọc ghi được, ví dụ kết quả trận kết thúc sau khi bị ban, nhưng không tạo được data token.
+func (s *Service) RegisterInternal(mux *http.ServeMux, guard func(http.HandlerFunc) http.HandlerFunc, games Games, bans GameBans) {
 	const path = "/internal/users/{user_id}/data/{game_code}"
 	target := func(r *http.Request) (string, game.Game, error) {
 		id, err := httpx.ID(r, "user_id")
@@ -128,9 +135,19 @@ func (s *Service) RegisterInternal(mux *http.ServeMux, guard func(http.HandlerFu
 	}
 	mux.HandleFunc("GET "+path, guard(func(w http.ResponseWriter, r *http.Request) {
 		id, g, err := target(r)
+		var ttl time.Duration
+		if err == nil {
+			ttl, err = dataTokenQuery(r)
+		}
 		var data Snapshot
 		if err == nil {
 			data, err = s.withActive(r.Context(), id, func(ctx context.Context) (Snapshot, error) {
+				// Đọc thì người bị ban vẫn được; xin token thì không.
+				if ttl != 0 {
+					if err := bans.CheckGame(ctx, id, g.ID); err != nil {
+						return Snapshot{}, err
+					}
+				}
 				return s.UserData(ctx, id, g.ID)
 			})
 		}
@@ -138,7 +155,7 @@ func (s *Service) RegisterInternal(mux *http.ServeMux, guard func(http.HandlerFu
 			httpx.Error(w, r, err)
 			return
 		}
-		httpx.OK(w, data)
+		s.writeData(w, r, data, id, g.ID, "", ttl)
 	}))
 	mux.HandleFunc("PUT "+path, guard(func(w http.ResponseWriter, r *http.Request) {
 		id, g, err := target(r)

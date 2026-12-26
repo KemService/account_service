@@ -50,8 +50,10 @@ Game chạy trên trình duyệt: người vận hành phải thêm origin của
 | `POST /api/v1/me/email/verification` | có | `current_password` | [Email](account.md#xác-minh-email) |
 | `POST /api/v1/me/email/verify` | có | `code` | [Email](account.md#xác-minh-email) |
 | `POST /api/v1/me/delete` | có | tùy loại tài khoản | [Xóa tài khoản](account.md#xóa-tài-khoản) |
-| `GET /api/v1/me/data/{game_code}` | có | | [user_data](game-data.md) |
+| `GET /api/v1/me/data/{game_code}` | có | query tùy chọn `create_data_token`, `data_token_expires_in` | [user_data](game-data.md) |
 | `PUT /api/v1/me/data/{game_code}` | có | `user_data`, `version` | [user_data](game-data.md) |
+| `GET /api/v1/data` | data token | | [Data token](game-data.md#data-token) |
+| `PUT /api/v1/data` | data token | `user_data`, `version` | [Data token](game-data.md#data-token) |
 | `GET /healthz` | | | 200 khi dịch vụ sẵn sàng |
 
 Hai route dành cho Facebook, game không gọi:

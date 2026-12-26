@@ -111,7 +111,16 @@ func activeParam(r *http.Request) (*bool, error) {
 
 // ActiveByCode trả game đang bật theo code; game đang tắt trả GAME_DISABLED.
 func (s *Service) ActiveByCode(ctx context.Context, code string) (Game, error) {
-	g, err := scan(s.db.Q(ctx).QueryRow(ctx, `SELECT `+columns+` FROM games WHERE code=$1`, code))
+	return active(s.db.Q(ctx).QueryRow(ctx, `SELECT `+columns+` FROM games WHERE code=$1`, code))
+}
+
+// ActiveByID như ActiveByCode nhưng tìm theo id.
+func (s *Service) ActiveByID(ctx context.Context, id string) (Game, error) {
+	return active(s.db.Q(ctx).QueryRow(ctx, `SELECT `+columns+` FROM games WHERE id=$1`, id))
+}
+
+func active(row pgx.Row) (Game, error) {
+	g, err := scan(row)
 	if err != nil {
 		return Game{}, err
 	}

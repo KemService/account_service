@@ -29,16 +29,18 @@ const userApi: Endpoint[] = [
   ['POST', '/api/v1/me/email/verification', player, 'Email a verification code'],
   ['POST', '/api/v1/me/email/verify', player, 'Verify the email with the code'],
   ['POST', '/api/v1/me/delete', player, 'Request account deletion'],
-  ['GET', '/api/v1/me/data/{game_code}', player, 'Get your game data'],
+  ['GET', '/api/v1/me/data/{game_code}', player, 'Get your game data; optionally create a data token'],
   ['PUT', '/api/v1/me/data/{game_code}', player, 'Replace your game data'],
+  ['GET', '/api/v1/data', 'Bearer data_token', 'Get game data with a data token'],
+  ['PUT', '/api/v1/data', 'Bearer data_token', 'Replace game data once with a data token'],
   ['POST', '/api/v1/auth/facebook/data-deletion', 'signed_request', 'Facebook data deletion callback'],
   ['GET', '/data-deletion/{code}', none, 'Data deletion status page'],
   ['GET', '/healthz', none, 'Health check'],
 ]
 
 const serviceApi: Endpoint[] = [
-  ['POST', '/internal/users/authenticate', 'Bearer SECRET_KEY', 'Verify a player token for a game'],
-  ['GET', '/internal/users/{user_id}/data/{game_code}', 'Bearer SECRET_KEY', 'Get game data of a player'],
+  ['POST', '/internal/users/authenticate', 'Bearer SECRET_KEY', 'Verify a player token; optionally read game data'],
+  ['GET', '/internal/users/{user_id}/data/{game_code}', 'Bearer SECRET_KEY', 'Get game data of a player; optionally create a data token'],
   ['PUT', '/internal/users/{user_id}/data/{game_code}', 'Bearer SECRET_KEY', 'Replace game data of a player'],
   ['GET', '/healthz', none, 'Health check'],
 ]

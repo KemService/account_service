@@ -7,7 +7,7 @@ POST http://<host>:8092/internal/users/authenticate
 Authorization: Bearer <SECRET_KEY>
 Content-Type: application/json
 
-{"access_token":"<token người chơi>","game_code":"chess"}
+{"access_token":"<token người chơi>","game_code":"chess","read_user_data":true}
 ```
 
 ```json
@@ -15,6 +15,8 @@ Content-Type: application/json
 ```
 
 Khi thành công, `error_code` và `error_message` là chuỗi rỗng.
+
+`read_user_data` không bắt buộc, mặc định `false`: khi đó `data` chỉ có `{"user_id":"<uuid>"}`. Dịch vụ cần `user_data`, gồm cả Matchmaking, phải gửi `true`.
 
 Kiểm tra theo thứ tự; khi lỗi `data` là `null`:
 
@@ -26,6 +28,18 @@ Kiểm tra theo thứ tự; khi lỗi `data` là `null`:
 | Game không tồn tại | 404 `NOT_FOUND` |
 | Game đang tắt | 403 `GAME_DISABLED` |
 | Bị ban toàn cục hoặc ở game này | 403 `USER_BANNED`, `error_message` kèm lý do |
+
+## Data token
+
+Hai trường **không bắt buộc** để lấy luôn [data token](../api/game-data.md#data-token), chỉ có hiệu lực khi `read_user_data` là `true`.
+
+```json
+{"access_token":"<token người chơi>","game_code":"chess","read_user_data":true,"create_data_token":true,"data_token_expires_in":600}
+```
+
+- `create_data_token`: mặc định `false`.
+- `data_token_expires_in`: giây, mặc định 300, từ 1 đến 86400; bỏ qua (cả khi sai) nếu không tạo token. Ngoài khoảng này trả 400 `INVALID_REQUEST`.
+- Khi tạo, `data` có thêm `data_token` và `data_token_expires_at`. Token tính là do dịch vụ tạo.
 
 ## Đọc và ghi user_data
 

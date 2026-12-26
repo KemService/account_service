@@ -6,7 +6,7 @@ PostgreSQL. Schema nằm trong `migrations/001_init.sql`, nhúng vào binary.
 
 | Module | Bảng |
 |---|---|
-| `player` | `players`, `player_game_data` |
+| `player` | `players`, `player_game_data`, `data_tokens` |
 | `auth` | `player_credentials`, `player_sessions`, `email_codes`, `data_deletions` |
 | `social` | `social_providers` |
 | `mailer` | `smtp_settings` |
@@ -17,7 +17,7 @@ PostgreSQL. Schema nằm trong `migrations/001_init.sql`, nhúng vào binary.
 | `settings` | `app_settings` |
 | `audit` | `audit_logs` |
 
-Xóa một dòng `players` sẽ xóa theo (cascade) cách đăng nhập, phiên, mã email, `user_data` và lệnh ban của người đó.
+Xóa một dòng `players` sẽ xóa theo (cascade) cách đăng nhập, phiên, mã email, `user_data`, data token và lệnh ban của người đó.
 
 ## Migration
 

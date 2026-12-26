@@ -33,6 +33,7 @@ type response struct {
 type env struct {
 	public, admin, internal *httptest.Server
 	db                      *postgres.DB
+	cleanup                 func(context.Context) error
 }
 
 // setup tạo một schema riêng để test không đụng dữ liệu khác.
@@ -87,7 +88,7 @@ func setup(t *testing.T, options ...func(*config.Config)) env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := env{httptest.NewServer(h.Public), httptest.NewServer(h.Admin), httptest.NewServer(h.Internal), db}
+	e := env{httptest.NewServer(h.Public), httptest.NewServer(h.Admin), httptest.NewServer(h.Internal), db, h.Cleanup}
 	t.Cleanup(func() { e.public.Close(); e.admin.Close(); e.internal.Close() })
 	return e
 }
@@ -216,13 +217,18 @@ func TestPlayerSessionsAndContract(t *testing.T) {
 	secret := createKey(t, root, adm, "matchmaking").SecretKey
 	auth := e.internal.URL + "/internal/users/authenticate"
 	verify := func(token, code string) response {
-		return call(t, c, "POST", auth, secret, m{"access_token": token, "game_code": code})
+		return call(t, c, "POST", auth, secret, m{"access_token": token, "game_code": code, "read_user_data": true})
 	}
 	expect(t, call(t, c, "POST", auth, "wrong", m{"access_token": access, "game_code": "chess"}), 401, "UNAUTHORIZED")
 	expect(t, verify(access, ""), 400, "INVALID_REQUEST")
 	expect(t, verify("nope", "chess"), 403, "INVALID_TOKEN")
 	if r := expect(t, verify(access, "unknown"), 404, "NOT_FOUND"); string(r.Data) != "null" {
 		t.Fatalf("data = %s", r.Data)
+	}
+	// Không yêu cầu đọc thì chỉ trả user_id, kể cả khi xin token.
+	plain := expect(t, call(t, c, "POST", auth, secret, m{"access_token": access, "game_code": "chess", "create_data_token": true}), 200, "OK")
+	if want := fmt.Sprintf(`{"user_id":"%s"}`, first.Player.ID); string(plain.Data) != want {
+		t.Fatalf("data = %s", plain.Data)
 	}
 	got := expect(t, verify(access, "chess"), 200, "OK")
 	if want := fmt.Sprintf(`{"user_id":"%s","user_data":{},"user_data_version":0}`, first.Player.ID); string(got.Data) != want {
@@ -641,7 +647,7 @@ func TestUserData(t *testing.T) {
 	secret := createKey(t, root, adm, "matchmaking").SecretKey
 	verify := func() response {
 		return call(t, c, "POST", e.internal.URL+"/internal/users/authenticate", secret,
-			m{"access_token": one.AccessToken, "game_code": "chess"})
+			m{"access_token": one.AccessToken, "game_code": "chess", "read_user_data": true})
 	}
 	if r := expect(t, verify(), 200, "OK"); !bytes.Contains(r.Data, []byte(`"mmr":1500`)) {
 		t.Fatalf("data = %s", r.Data)
