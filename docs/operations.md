@@ -58,7 +58,7 @@ Máy chủ cần gọi ra được `googleapis.com`, `appleid.apple.com`, `faceb
 
 ## Nâng cấp database cũ
 
-Schema nằm trong `migrations/001_init.sql` và chỉ chạy trên database trống. Database tạo trước khi có tính năng xóa tài khoản, đăng nhập khách hoặc xác minh email cần chạy một lần, trước khi khởi động bản mới:
+Schema nằm trong `migrations/001_init.sql` và chỉ chạy trên database trống. Database tạo trước khi có tính năng xóa tài khoản, đăng nhập khách, xác minh email hoặc version của `user_data` cần chạy một lần, trước khi khởi động bản mới:
 
 ```sql
 BEGIN;
@@ -115,6 +115,7 @@ CREATE TABLE IF NOT EXISTS smtp_settings (
     updated_at   timestamptz NOT NULL DEFAULT now()
 );
 INSERT INTO smtp_settings DEFAULT VALUES ON CONFLICT DO NOTHING;
+ALTER TABLE player_game_data ADD COLUMN IF NOT EXISTS version bigint NOT NULL DEFAULT 1;
 COMMIT;
 ```
 
@@ -129,7 +130,7 @@ COMMIT;
 - Chạy **một instance**: bộ đếm giới hạn tần suất nằm trong bộ nhớ.
 - Người chơi chỉ lấy lại được mật khẩu qua email đã xác minh; admin không đặt lại được.
 - Đăng nhập mạng xã hội không dùng nonce: token bị lộ dùng lại được đến khi hết hạn.
-- `user_data` do client của người chơi ghi và dịch vụ không kiểm tra nội dung: đừng tin nó để xếp trận, tính thưởng hay tiền trong game.
+- `user_data` do cả client của người chơi và dịch vụ game ghi, Account Service không kiểm tra nội dung: đừng tin nó để xếp trận, tính thưởng hay tiền trong game. `version` chỉ chống ghi đè bằng bản cũ, không chống gian lận.
 - Đặt reverse proxy HTTPS trước cổng `8090` khi ra Internet.
 
 ## Phát triển

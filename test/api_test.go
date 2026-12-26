@@ -225,7 +225,7 @@ func TestPlayerSessionsAndContract(t *testing.T) {
 		t.Fatalf("data = %s", r.Data)
 	}
 	got := expect(t, verify(access, "chess"), 200, "OK")
-	if want := fmt.Sprintf(`{"user_id":"%s","user_data":{}}`, first.Player.ID); string(got.Data) != want {
+	if want := fmt.Sprintf(`{"user_id":"%s","user_data":{},"user_data_version":0}`, first.Player.ID); string(got.Data) != want {
 		t.Fatalf("data = %s", got.Data)
 	}
 	// Chèn thẳng vào DB; API ghi được test ở TestUserData.
@@ -593,16 +593,25 @@ func TestUserData(t *testing.T) {
 	expect(t, call(t, root, "PATCH", adm+"/games/"+chess.ID, "", m{"max_user_data_kb": 1}), 200, "OK")
 
 	target := api + "/me/data/chess"
+	snapshot := func(data string, version int) string {
+		return fmt.Sprintf(`{"user_data":%s,"version":%d}`, data, version)
+	}
 	read := func(token, want string) {
 		t.Helper()
 		r := expect(t, call(t, c, "GET", target, token, nil), 200, "OK")
-		if string(r.Data) != `{"user_data":`+want+`}` {
+		if got := decode[struct {
+			UserData json.RawMessage `json:"user_data"`
+		}](t, r); string(got.UserData) != want {
 			t.Fatalf("data = %s", r.Data)
 		}
 	}
+	// put ghi với version đang lưu.
 	put := func(token string, data any) response {
 		t.Helper()
-		return call(t, c, "PUT", target, token, m{"user_data": data})
+		current := decode[struct {
+			Version int `json:"version"`
+		}](t, expect(t, call(t, c, "GET", target, token, nil), 200, "OK"))
+		return call(t, c, "PUT", target, token, m{"user_data": data, "version": current.Version})
 	}
 	read(one.AccessToken, `{}`)
 	expect(t, put(one.AccessToken, m{"level": 1}), 200, "OK")
@@ -640,16 +649,95 @@ func TestUserData(t *testing.T) {
 
 	expect(t, call(t, root, "PATCH", adm+"/games/"+chess.ID, "", m{"active": false}), 200, "OK")
 	expect(t, call(t, c, "GET", target, one.AccessToken, nil), 403, "GAME_DISABLED")
-	expect(t, put(one.AccessToken, m{"mmr": 9999}), 403, "GAME_DISABLED")
+	expect(t, call(t, c, "PUT", target, one.AccessToken, m{"user_data": m{"mmr": 9999}, "version": 0}), 403, "GAME_DISABLED")
 	if r := expect(t, verify(), 403, "GAME_DISABLED"); string(r.Data) != "null" {
 		t.Fatalf("data = %s", r.Data)
 	}
 	expect(t, call(t, root, "PATCH", adm+"/games/"+chess.ID, "", m{"active": true}), 200, "OK")
 	read(one.AccessToken, `{"mmr":1500}`)
 
+	// Thiếu version hoặc version âm.
+	for _, body := range []any{m{"user_data": m{}}, m{"user_data": m{}, "version": -1}} {
+		expect(t, call(t, c, "PUT", target, one.AccessToken, body), 400, "VALIDATION_ERROR")
+	}
+
+	// Dịch vụ đọc và ghi; client và dịch vụ không đè được nhau bằng version cũ.
+	internal := e.internal.URL + "/internal/users/"
+	service := internal + two.Player.ID + "/data/chess"
+	write := func(client *http.Client, target, bearer, data string, version int) response {
+		t.Helper()
+		return call(t, client, "PUT", target, bearer, m{"user_data": json.RawMessage(data), "version": version})
+	}
+	same := func(r response, status int, code, want string) {
+		t.Helper()
+		if got := string(expect(t, r, status, code).Data); got != want {
+			t.Fatalf("data = %s, want %s", got, want)
+		}
+	}
+	same(call(t, c, "GET", service, secret, nil), 200, "OK", snapshot(`{}`, 0))
+	// Chưa có dữ liệu mà gửi version khác 0.
+	same(write(c, service, secret, `{"mmr":1}`, 1), 409, "DATA_CONFLICT", snapshot(`{}`, 0))
+	same(write(c, service, secret, `{"mmr":1}`, 0), 200, "OK", snapshot(`{"mmr":1}`, 1))
+	same(write(c, target, two.AccessToken, `{"mmr":2}`, 1), 200, "OK", snapshot(`{"mmr":2}`, 2))
+	for _, stale := range []int{0, 1, 3} {
+		same(write(c, service, secret, `{"mmr":9}`, stale), 409, "DATA_CONFLICT", snapshot(`{"mmr":2}`, 2))
+	}
+	same(write(c, service, secret, `{"mmr":3}`, 2), 200, "OK", snapshot(`{"mmr":3}`, 3))
+	same(write(c, target, two.AccessToken, `{"mmr":9}`, 2), 409, "DATA_CONFLICT", snapshot(`{"mmr":3}`, 3))
+
+	// Ghi đồng thời cùng version chỉ một lần thành công.
+	statuses := make(chan int, 8)
+	for range cap(statuses) {
+		go func() {
+			req, _ := http.NewRequest("PUT", service, strings.NewReader(`{"user_data":{},"version":3}`))
+			req.Header.Set("Authorization", "Bearer "+secret)
+			res, err := c.Do(req)
+			if err != nil {
+				statuses <- 0
+				return
+			}
+			res.Body.Close()
+			statuses <- res.StatusCode
+		}()
+	}
+	counts := map[int]int{}
+	for range cap(statuses) {
+		counts[<-statuses]++
+	}
+	if counts[200] != 1 || counts[409] != cap(statuses)-1 {
+		t.Fatalf("statuses = %v", counts)
+	}
+
+	for _, method := range []string{"GET", "PUT"} {
+		body := m{"user_data": m{}, "version": 0}
+		expect(t, call(t, c, method, service, "wrong", body), 401, "UNAUTHORIZED")
+		expect(t, call(t, c, method, service, two.AccessToken, body), 401, "UNAUTHORIZED")
+		expect(t, call(t, c, method, internal+"nobody/data/chess", secret, body), 404, "NOT_FOUND")
+		expect(t, call(t, c, method, internal+chess.ID+"/data/chess", secret, body), 404, "NOT_FOUND")
+		expect(t, call(t, c, method, internal+two.Player.ID+"/data/unknown", secret, body), 404, "NOT_FOUND")
+	}
+	// /internal không nằm trên cổng public.
+	expect(t, call(t, c, "GET", e.public.URL+"/internal/users/"+two.Player.ID+"/data/chess", secret, nil), 404, "NOT_FOUND")
+	expect(t, call(t, c, "PUT", service, secret, "text"), 400, "INVALID_REQUEST")
+	expect(t, write(c, service, secret, `[1]`, 4), 400, "VALIDATION_ERROR")
+	expect(t, write(c, service, secret, `{"a":"\u0000"}`, 4), 400, "VALIDATION_ERROR")
+	expect(t, call(t, root, "PATCH", adm+"/games/"+chess.ID, "", m{"active": false}), 200, "OK")
+	expect(t, call(t, c, "GET", service, secret, nil), 403, "GAME_DISABLED")
+	expect(t, call(t, root, "PATCH", adm+"/games/"+chess.ID, "", m{"active": true}), 200, "OK")
+
 	expect(t, call(t, root, "POST", adm+"/players/"+one.Player.ID+"/bans", "", m{"game_id": chess.ID, "reason": "cheating"}), 201, "OK")
 	expect(t, call(t, c, "GET", target, one.AccessToken, nil), 403, "USER_BANNED")
-	expect(t, put(one.AccessToken, m{"mmr": 9999}), 403, "USER_BANNED")
+	expect(t, call(t, c, "PUT", target, one.AccessToken, m{"user_data": m{"mmr": 9999}, "version": 0}), 403, "USER_BANNED")
+
+	// Bị ban thì dịch vụ vẫn ghi được; tài khoản lưu trữ thì không.
+	banned := internal + one.Player.ID + "/data/chess"
+	current := decode[struct {
+		Version int `json:"version"`
+	}](t, expect(t, call(t, c, "GET", banned, secret, nil), 200, "OK"))
+	expect(t, write(c, banned, secret, `{"mmr":1400}`, current.Version), 200, "OK")
+	expect(t, call(t, c, "POST", api+"/me/delete", two.AccessToken, m{"current_password": "password-1"}), 200, "OK")
+	expect(t, call(t, c, "GET", service, secret, nil), 403, "ACCOUNT_ARCHIVED")
+	expect(t, write(c, service, secret, `{}`, 4), 403, "ACCOUNT_ARCHIVED")
 }
 
 func TestAdminRevokesPlayerSessions(t *testing.T) {

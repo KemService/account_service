@@ -11,6 +11,7 @@ import (
 	"github.com/KemService/account_service/internal/game"
 	"github.com/KemService/account_service/internal/platform/fault"
 	"github.com/KemService/account_service/internal/platform/httpx"
+	"github.com/KemService/account_service/internal/player"
 )
 
 // Path là đường dẫn theo hợp đồng user_service của Matchmaking.
@@ -31,14 +32,9 @@ type Bans interface {
 	CheckGame(ctx context.Context, playerID, gameID string) error
 }
 
-// Data đọc user_data theo game.
+// Data đọc user_data và version theo game.
 type Data interface {
-	UserData(ctx context.Context, playerID, gameID string) (json.RawMessage, error)
-}
-
-// Keys kiểm tra SECRET_KEY của dịch vụ gọi đến.
-type Keys interface {
-	Check(ctx context.Context, key string) (bool, error)
+	UserData(ctx context.Context, playerID, gameID string) (player.Snapshot, error)
 }
 
 // Service ghép các module để trả lời một lần xác thực.
@@ -47,13 +43,14 @@ type Service struct {
 	Games    Games
 	Bans     Bans
 	Data     Data
-	Keys     Keys
 }
 
 // Result là dữ liệu trả khi thành công.
 type Result struct {
 	UserID   string          `json:"user_id"`
 	UserData json.RawMessage `json:"user_data"`
+	// UserDataVersion là version dịch vụ gửi kèm khi ghi user_data.
+	UserDataVersion int64 `json:"user_data_version"`
 }
 
 // Verify kiểm tra token, game và lệnh cấm theo đúng thứ tự đó.
@@ -83,22 +80,12 @@ func (s *Service) Verify(ctx context.Context, accessToken, gameCode string) (Res
 	if err != nil {
 		return Result{}, err
 	}
-	return Result{UserID: playerID, UserData: data}, nil
+	return Result{UserID: playerID, UserData: data.UserData, UserDataVersion: data.Version}, nil
 }
 
-// Register gắn route nội bộ.
-func (s *Service) Register(mux *http.ServeMux) {
-	mux.HandleFunc("POST "+Path, func(w http.ResponseWriter, r *http.Request) {
-		token := httpx.Bearer(r)
-		valid, err := s.Keys.Check(r.Context(), token)
-		if err != nil {
-			httpx.Error(w, r, err)
-			return
-		}
-		if !valid {
-			httpx.Error(w, r, fault.New(fault.Unauthorized, fault.CodeUnauthorized, "invalid service token"))
-			return
-		}
+// Register gắn route nội bộ; guard yêu cầu SECRET_KEY.
+func (s *Service) Register(mux *http.ServeMux, guard func(http.HandlerFunc) http.HandlerFunc) {
+	mux.HandleFunc("POST "+Path, guard(func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
 			AccessToken string `json:"access_token"`
 			GameCode    string `json:"game_code"`
@@ -117,5 +104,5 @@ func (s *Service) Register(mux *http.ServeMux) {
 			return
 		}
 		httpx.OK(w, res)
-	})
+	}))
 }

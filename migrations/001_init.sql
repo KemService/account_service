@@ -76,6 +76,8 @@ CREATE TABLE player_game_data (
     player_id  uuid NOT NULL REFERENCES players (id) ON DELETE CASCADE,
     game_id    uuid NOT NULL REFERENCES games (id) ON DELETE CASCADE,
     user_data  jsonb NOT NULL DEFAULT '{}'::jsonb,
+    -- Tăng 1 sau mỗi lần ghi; lần ghi mang version cũ bị từ chối.
+    version    bigint NOT NULL DEFAULT 1,
     updated_at timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (player_id, game_id),
     CONSTRAINT player_game_data_object CHECK (jsonb_typeof(user_data) = 'object')

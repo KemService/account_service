@@ -29,4 +29,5 @@ const (
 	CodeProviderAlreadyLinked   = "PROVIDER_ALREADY_LINKED"
 	CodeLastLoginMethod         = "LAST_LOGIN_METHOD"
 	CodeInvalidCode             = "INVALID_CODE"
+	CodeDataConflict            = "DATA_CONFLICT"
 )

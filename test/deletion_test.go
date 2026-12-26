@@ -172,7 +172,7 @@ func TestAccountDeletion(t *testing.T) {
 
 	// Mật khẩu: sai thì không đổi gì, đúng thì mọi phiên hết hiệu lực.
 	alice := register("alice")
-	expect(t, call(t, c, "PUT", api+"/me/data/chess", alice.AccessToken, m{"user_data": m{"lvl": 7}}), 200, "OK")
+	expect(t, call(t, c, "PUT", api+"/me/data/chess", alice.AccessToken, m{"user_data": m{"lvl": 7}, "version": 0}), 200, "OK")
 	expect(t, remove("", password), 401, "INVALID_TOKEN")
 	expect(t, remove(alice.AccessToken, m{"current_password": "wrong"}), 400, "VALIDATION_ERROR")
 	expect(t, call(t, c, "GET", api+"/me", alice.AccessToken, nil), 200, "OK")

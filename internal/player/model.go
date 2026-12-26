@@ -56,6 +56,12 @@ type GameData struct {
 	UpdatedAt time.Time       `json:"updated_at"`
 }
 
+// Snapshot là user_data kèm version; chưa có dữ liệu là {} và version 0.
+type Snapshot struct {
+	UserData json.RawMessage `json:"user_data"`
+	Version  int64           `json:"version"`
+}
+
 // DataFilter lọc danh sách user_data ở trang Admin; trường rỗng là không lọc.
 type DataFilter struct {
 	PlayerID string     // chỉ dữ liệu của người chơi này

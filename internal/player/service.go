@@ -201,23 +201,54 @@ func (s *Service) GameData(ctx context.Context, playerID string) ([]GameData, er
 	return s.store.gameData(ctx, playerID)
 }
 
-// UserData trả user_data trong một game, {} nếu chưa có.
-func (s *Service) UserData(ctx context.Context, playerID, gameID string) (json.RawMessage, error) {
+// UserData trả user_data và version trong một game.
+func (s *Service) UserData(ctx context.Context, playerID, gameID string) (Snapshot, error) {
 	return s.store.userData(ctx, playerID, gameID)
 }
 
-// SaveUserData ghi đè user_data của một game và trả dạng đã lưu.
+// SaveUserData ghi đè user_data của một game và trả dạng đã lưu kèm version mới.
+// version là version đã đọc; đã cũ thì trả DATA_CONFLICT kèm bản hiện tại.
 // maxKB là giới hạn của game, tính trên JSON đã bỏ khoảng trắng.
-func (s *Service) SaveUserData(ctx context.Context, playerID, gameID string, data json.RawMessage, maxKB int) (json.RawMessage, error) {
+func (s *Service) SaveUserData(ctx context.Context, playerID, gameID string, data json.RawMessage, version *int64, maxKB int) (Snapshot, error) {
 	var compact bytes.Buffer
 	if err := json.Compact(&compact, data); err != nil || compact.Len() == 0 || compact.Bytes()[0] != '{' {
-		return nil, fault.Validation("user_data", "user_data must be a JSON object")
+		return Snapshot{}, fault.Validation("user_data", "user_data must be a JSON object")
 	}
 	if compact.Len() > maxKB*1024 {
-		return nil, fault.Validation("user_data", fmt.Sprintf("user_data is larger than %d KB", maxKB))
+		return Snapshot{}, fault.Validation("user_data", fmt.Sprintf("user_data is larger than %d KB", maxKB))
+	}
+	if version == nil || *version < 0 {
+		return Snapshot{}, fault.Validation("version", "version is required, use 0 when there is no data yet")
 	}
 	saved := json.RawMessage(compact.Bytes())
-	return saved, s.store.saveUserData(ctx, playerID, gameID, saved)
+	next, ok, err := s.store.saveUserData(ctx, playerID, gameID, saved, *version)
+	if err != nil {
+		return Snapshot{}, err
+	}
+	if !ok {
+		current, err := s.store.userData(ctx, playerID, gameID)
+		if err != nil {
+			return Snapshot{}, err
+		}
+		return Snapshot{}, &fault.Error{Kind: fault.Conflict, Code: fault.CodeDataConflict,
+			Message: "user_data was changed since this version, merge with the current data and retry", Data: current}
+	}
+	return Snapshot{UserData: saved, Version: next}, nil
+}
+
+// withActive chạy fn khi người chơi tồn tại và không bị lưu trữ cho đến hết fn.
+// Dùng cho dịch vụ: request của họ không qua phiên đăng nhập của người chơi.
+func (s *Service) withActive(ctx context.Context, playerID string, fn func(context.Context) (Snapshot, error)) (Snapshot, error) {
+	var out Snapshot
+	err := s.store.db.InTx(ctx, func(ctx context.Context) error {
+		if err := s.LockActive(ctx, playerID); err != nil {
+			return err
+		}
+		var err error
+		out, err = fn(ctx)
+		return err
+	})
+	return out, err
 }
 
 // Usernames tra username theo id.

@@ -34,8 +34,10 @@ const maxDataBody = 2 << 20
 // PasswordConfirm kiểm tra mật khẩu hiện tại của người chơi.
 type PasswordConfirm func(ctx context.Context, playerID, password string) error
 
-type userDataBody struct {
+// saveDataBody là body ghi user_data; version bắt buộc.
+type saveDataBody struct {
 	UserData json.RawMessage `json:"user_data"`
+	Version  *int64          `json:"version"`
 }
 
 // ownGame trả game trong đường dẫn nếu đang bật và người chơi không bị ban ở đó.
@@ -51,7 +53,7 @@ func ownGame(r *http.Request, games Games, bans GameBans) (game.Game, error) {
 func (s *Service) RegisterPublic(mux *http.ServeMux, guard func(http.HandlerFunc) http.HandlerFunc, games Games, bans GameBans, confirm PasswordConfirm) {
 	mux.HandleFunc("GET /api/v1/me/data/{game_code}", guard(func(w http.ResponseWriter, r *http.Request) {
 		g, err := ownGame(r, games, bans)
-		var data json.RawMessage
+		var data Snapshot
 		if err == nil {
 			data, err = s.UserData(r.Context(), httpx.ActorFrom(r.Context()).ID, g.ID)
 		}
@@ -59,23 +61,23 @@ func (s *Service) RegisterPublic(mux *http.ServeMux, guard func(http.HandlerFunc
 			httpx.Error(w, r, err)
 			return
 		}
-		httpx.OK(w, userDataBody{data})
+		httpx.OK(w, data)
 	}))
 	mux.HandleFunc("PUT /api/v1/me/data/{game_code}", guard(func(w http.ResponseWriter, r *http.Request) {
 		g, err := ownGame(r, games, bans)
-		var req userDataBody
+		var req saveDataBody
 		if err == nil {
 			err = httpx.DecodeLimit(r, &req, maxDataBody)
 		}
-		var data json.RawMessage
+		var data Snapshot
 		if err == nil {
-			data, err = s.SaveUserData(r.Context(), httpx.ActorFrom(r.Context()).ID, g.ID, req.UserData, g.MaxUserDataKB)
+			data, err = s.SaveUserData(r.Context(), httpx.ActorFrom(r.Context()).ID, g.ID, req.UserData, req.Version, g.MaxUserDataKB)
 		}
 		if err != nil {
 			httpx.Error(w, r, err)
 			return
 		}
-		httpx.OK(w, userDataBody{data})
+		httpx.OK(w, data)
 	}))
 	mux.HandleFunc("GET /api/v1/me", guard(func(w http.ResponseWriter, r *http.Request) {
 		p, err := s.Get(r.Context(), httpx.ActorFrom(r.Context()).ID)
@@ -109,6 +111,52 @@ func (s *Service) RegisterPublic(mux *http.ServeMux, guard func(http.HandlerFunc
 			return
 		}
 		httpx.OK(w, p)
+	}))
+}
+
+// RegisterInternal gắn route cho dịch vụ game đọc và ghi user_data; guard yêu cầu SECRET_KEY.
+// Người chơi bị ban vẫn đọc ghi được, ví dụ kết quả trận kết thúc sau khi bị ban.
+func (s *Service) RegisterInternal(mux *http.ServeMux, guard func(http.HandlerFunc) http.HandlerFunc, games Games) {
+	const path = "/internal/users/{user_id}/data/{game_code}"
+	target := func(r *http.Request) (string, game.Game, error) {
+		id, err := httpx.ID(r, "user_id")
+		if err != nil {
+			return "", game.Game{}, err
+		}
+		g, err := games.ActiveByCode(r.Context(), r.PathValue("game_code"))
+		return id, g, err
+	}
+	mux.HandleFunc("GET "+path, guard(func(w http.ResponseWriter, r *http.Request) {
+		id, g, err := target(r)
+		var data Snapshot
+		if err == nil {
+			data, err = s.withActive(r.Context(), id, func(ctx context.Context) (Snapshot, error) {
+				return s.UserData(ctx, id, g.ID)
+			})
+		}
+		if err != nil {
+			httpx.Error(w, r, err)
+			return
+		}
+		httpx.OK(w, data)
+	}))
+	mux.HandleFunc("PUT "+path, guard(func(w http.ResponseWriter, r *http.Request) {
+		id, g, err := target(r)
+		var req saveDataBody
+		if err == nil {
+			err = httpx.DecodeLimit(r, &req, maxDataBody)
+		}
+		var data Snapshot
+		if err == nil {
+			data, err = s.withActive(r.Context(), id, func(ctx context.Context) (Snapshot, error) {
+				return s.SaveUserData(ctx, id, g.ID, req.UserData, req.Version, g.MaxUserDataKB)
+			})
+		}
+		if err != nil {
+			httpx.Error(w, r, err)
+			return
+		}
+		httpx.OK(w, data)
 	}))
 }
 

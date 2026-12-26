@@ -7,7 +7,7 @@ type Endpoint = [method: string, path: string, auth: string, description: string
 const none = '—'
 const player = 'Bearer access_token'
 
-// Khớp với docs/api/client.md và internal/verify/verify.go; thêm route thì thêm ở đây.
+// Khớp với docs/api/client.md và docs/integration/matchmaking.md; thêm route thì thêm ở đây.
 const userApi: Endpoint[] = [
   ['POST', '/api/v1/auth/register', none, 'Create a player account'],
   ['POST', '/api/v1/auth/login', none, 'Sign in and get tokens'],
@@ -38,6 +38,8 @@ const userApi: Endpoint[] = [
 
 const serviceApi: Endpoint[] = [
   ['POST', '/internal/users/authenticate', 'Bearer SECRET_KEY', 'Verify a player token for a game'],
+  ['GET', '/internal/users/{user_id}/data/{game_code}', 'Bearer SECRET_KEY', 'Get game data of a player'],
+  ['PUT', '/internal/users/{user_id}/data/{game_code}', 'Bearer SECRET_KEY', 'Replace game data of a player'],
   ['GET', '/healthz', none, 'Health check'],
 ]
 

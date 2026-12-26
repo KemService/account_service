@@ -189,24 +189,36 @@ func (s store) listData(ctx context.Context, f DataFilter, page httpx.Page) ([]D
 	return items, total, err
 }
 
-func (s store) userData(ctx context.Context, playerID, gameID string) (json.RawMessage, error) {
-	var data json.RawMessage
+func (s store) userData(ctx context.Context, playerID, gameID string) (Snapshot, error) {
+	var d Snapshot
 	err := s.db.Q(ctx).QueryRow(ctx,
-		`SELECT user_data FROM player_game_data WHERE player_id=$1 AND game_id=$2`, playerID, gameID).Scan(&data)
+		`SELECT user_data, version FROM player_game_data WHERE player_id=$1 AND game_id=$2`, playerID, gameID).
+		Scan(&d.UserData, &d.Version)
 	if postgres.NoRows(err) {
-		return json.RawMessage(`{}`), nil
+		return Snapshot{UserData: json.RawMessage(`{}`)}, nil
 	}
-	return data, err
+	return d, err
 }
 
-func (s store) saveUserData(ctx context.Context, playerID, gameID string, data json.RawMessage) error {
-	_, err := s.db.Q(ctx).Exec(ctx,
-		`INSERT INTO player_game_data (player_id, game_id, user_data) VALUES ($1,$2,$3)
-		 ON CONFLICT (player_id, game_id) DO UPDATE SET user_data=EXCLUDED.user_data, updated_at=now()`,
-		playerID, gameID, data)
-	// JSON hợp lệ nhưng jsonb không lưu được, ví dụ chuỗi chứa \u0000.
-	if postgres.BadData(err) {
-		return fault.Validation("user_data", "user_data contains a value that cannot be stored")
+// saveUserData chỉ ghi khi version đang lưu đúng bằng version (0 là chưa có dòng) và trả version mới;
+// false là version đã cũ.
+func (s store) saveUserData(ctx context.Context, playerID, gameID string, data json.RawMessage, version int64) (int64, bool, error) {
+	query := `UPDATE player_game_data SET user_data=$3, version=version+1, updated_at=now()
+		WHERE player_id=$1 AND game_id=$2 AND version=$4 RETURNING version`
+	args := []any{playerID, gameID, data, version}
+	if version == 0 {
+		query = `INSERT INTO player_game_data (player_id, game_id, user_data) VALUES ($1,$2,$3)
+			ON CONFLICT (player_id, game_id) DO NOTHING RETURNING version`
+		args = args[:3]
 	}
-	return err
+	var saved int64
+	err := s.db.Q(ctx).QueryRow(ctx, query, args...).Scan(&saved)
+	switch {
+	case postgres.NoRows(err):
+		return 0, false, nil
+	// JSON hợp lệ nhưng jsonb không lưu được, ví dụ chuỗi chứa \u0000.
+	case postgres.BadData(err):
+		return 0, false, fault.Validation("user_data", "user_data contains a value that cannot be stored")
+	}
+	return saved, err == nil, err
 }

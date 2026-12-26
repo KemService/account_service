@@ -32,10 +32,16 @@ Route cần đăng nhập dùng header `Authorization: Bearer <access_token>`.
 | `GET /api/v1/me` | | Hồ sơ; `email_verified` cho biết email đã xác minh |
 | `PATCH /api/v1/me` | `display_name`, `email`, `current_password` | Trường vắng mặt giữ nguyên, chuỗi rỗng là xóa; mật khẩu xem bên dưới |
 | `POST /api/v1/me/delete` | xem bên dưới | Yêu cầu xóa tài khoản |
-| `GET /api/v1/me/data/{game_code}` | | `data.user_data` của bạn trong game, `{}` nếu chưa có |
-| `PUT /api/v1/me/data/{game_code}` | `user_data` | Ghi đè toàn bộ, chưa có thì tạo mới |
+| `GET /api/v1/me/data/{game_code}` | | `data.user_data` và `data.version` của bạn trong game; chưa có là `{}` và `0` |
+| `PUT /api/v1/me/data/{game_code}` | `user_data`, `version` | Ghi đè toàn bộ, chưa có thì tạo mới; trả `version` mới |
 
 `user_data` là một JSON object tùy ý, không chứa ký tự `\u0000`. Giới hạn đặt riêng cho từng game (mặc định 512 KB, tối đa 1024 KB), tính trên JSON đã bỏ khoảng trắng; cả body tối đa 2 MB.
+
+`version` tăng 1 sau mỗi lần ghi và bắt buộc gửi khi ghi: đúng số đã đọc, `0` nếu chưa có dữ liệu. Dịch vụ game cũng ghi được `user_data`, nên số này có thể đã cũ. Khi đó server không ghi gì và trả 409 `DATA_CONFLICT` kèm bản hiện tại để bạn gộp thay đổi rồi ghi lại:
+
+```json
+{"success":false,"error_code":"DATA_CONFLICT","error_message":"...","data":{"user_data":{"mmr":1510},"version":4}}
+```
 
 Token: `access_token` sống 60 phút (`expires_in` tính bằng giây), `refresh_token` 30 ngày, tính lại mỗi lần refresh.
 Username 3–32 ký tự `a-z 0-9 _ .` (không phân biệt hoa thường); mật khẩu 8–128 ký tự.

@@ -149,6 +149,21 @@ func (s *Service) Check(ctx context.Context, secret string) (bool, error) {
 	return ok, err
 }
 
+// Guard chỉ cho request mang SECRET_KEY đang bật đi qua.
+func (s *Service) Guard(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		valid, err := s.Check(r.Context(), httpx.Bearer(r))
+		if err == nil && !valid {
+			err = fault.New(fault.Unauthorized, fault.CodeUnauthorized, "invalid service token")
+		}
+		if err != nil {
+			httpx.Error(w, r, err)
+			return
+		}
+		next(w, r)
+	}
+}
+
 func filterFrom(r *http.Request) (Filter, error) {
 	q := r.URL.Query()
 	f := Filter{Name: q.Get("name"), Description: q.Get("description")}
