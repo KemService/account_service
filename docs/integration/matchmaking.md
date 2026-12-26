@@ -1,6 +1,6 @@
 # API nội bộ và tích hợp Matchmaking
 
-Account Service đóng vai `user_service` trong tài liệu của Game Matchmaking Server.
+Account Service đóng vai `user_service` trong tài liệu của Game Matchmaking Server. Tổng quan cho dịch vụ khác: [API cho dịch vụ](service-api.md).
 
 ```http
 POST http://<host>:8092/internal/users/authenticate
@@ -29,31 +29,7 @@ Kiểm tra theo thứ tự; khi lỗi `data` là `null`:
 
 ## Đọc và ghi user_data
 
-Dịch vụ game đọc, ghi `user_data` bằng `user_id` và `SECRET_KEY`, không cần token người chơi.
-
-```http
-GET http://<host>:8092/internal/users/{user_id}/data/{game_code}
-PUT http://<host>:8092/internal/users/{user_id}/data/{game_code}
-Authorization: Bearer <SECRET_KEY>
-
-{"user_data":{"mmr":1510},"version":3}
-```
-
-Cả hai trả `data` gồm `user_data` và `version` (chưa có dữ liệu là `{}` và `0`). `PUT` ghi đè toàn bộ và bắt buộc gửi `version` đã đọc, lấy từ `GET` hoặc `user_data_version` của authenticate.
-
-`version` đã cũ (người chơi hoặc dịch vụ khác vừa ghi) thì không ghi gì, trả 409 `DATA_CONFLICT` với `data` là bản hiện tại: gộp thay đổi vào đó rồi ghi lại với `version` mới.
-
-| Trường hợp | HTTP và `error_code` |
-|---|---|
-| Key sai, đã tắt hoặc đã xóa | 401 `UNAUTHORIZED` |
-| `user_id`, người chơi hoặc game không tồn tại | 404 `NOT_FOUND` |
-| Game đang tắt | 403 `GAME_DISABLED` |
-| Người chơi đã yêu cầu xóa tài khoản | 403 `ACCOUNT_ARCHIVED` |
-| Body không phải JSON | 400 `INVALID_REQUEST` |
-| `user_data` không phải object, quá giới hạn của game, hoặc thiếu `version` | 400 `VALIDATION_ERROR` |
-| `version` đã cũ | 409 `DATA_CONFLICT` |
-
-Người chơi bị ban vẫn đọc và ghi được, ví dụ để lưu kết quả trận kết thúc sau khi bị ban. Mọi key đang bật ghi được mọi game.
+Matchmaking và dịch vụ khác ghi `user_data` bằng cùng SECRET_KEY, dùng `user_data_version` ở trên làm `version`: xem [API cho dịch vụ](service-api.md#đọc-và-ghi-user_data).
 
 ## Cấu hình Matchmaking
 

@@ -2,7 +2,7 @@ name: account_service
 
 services:
   postgres:
-    image: postgres:16-alpine
+    image: postgres:16.16-alpine
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-account}
       POSTGRES_USER: ${POSTGRES_USER:-account_user}
