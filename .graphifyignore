@@ -2,10 +2,29 @@
 .claude/
 .codex/
 .cursor/
+.agents/
+
+# Web (Vite admin) — dependencies & build
+node_modules/
+web/admin/dist/
+*.tsbuildinfo
 
 # Go build & dependencies
 vendor/
 bin/
+go.work
+go.work.sum
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+
+# Lock file — không có giá trị cấu trúc cho graph
+package-lock.json
+yarn.lock
+pnpm-lock.yaml
+go.sum
 
 # Coverage & test artifacts
 coverage/
