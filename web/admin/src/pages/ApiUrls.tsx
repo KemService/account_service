@@ -1,4 +1,4 @@
-import { Copy, Link, Server, Users } from 'lucide-react'
+import { Copy, KeyRound, Link, Server, Users } from 'lucide-react'
 import { apiUrls } from '../api'
 import { Badge, PageHeader, Table, useAction, useLoad } from '../components/ui'
 
@@ -31,11 +31,15 @@ const userApi: Endpoint[] = [
   ['POST', '/api/v1/me/delete', player, 'Request account deletion'],
   ['GET', '/api/v1/me/data/{game_code}', player, 'Get your game data; optionally create a data token'],
   ['PUT', '/api/v1/me/data/{game_code}', player, 'Replace your game data'],
-  ['GET', '/api/v1/data', 'Bearer data_token', 'Get game data with a data token'],
-  ['PUT', '/api/v1/data', 'Bearer data_token', 'Replace game data once with a data token'],
   ['POST', '/api/v1/auth/facebook/data-deletion', 'signed_request', 'Facebook data deletion callback'],
   ['GET', '/data-deletion/{code}', none, 'Data deletion status page'],
   ['GET', '/healthz', none, 'Health check'],
+]
+
+// Cổng public; xác thực chỉ bằng data token, lấy từ các API đọc game data.
+const dataTokenApi: Endpoint[] = [
+  ['GET', '/api/v1/data', 'Bearer data_token', 'Get game data with a data token'],
+  ['PUT', '/api/v1/data', 'Bearer data_token', 'Replace game data once with a data token'],
 ]
 
 const serviceApi: Endpoint[] = [
@@ -80,6 +84,7 @@ export function ApiUrls() {
       {urls.data && (
         <>
           {section('User API', Users, urls.data.public_url, userApi)}
+          {section('Data Token API', KeyRound, urls.data.public_url, dataTokenApi)}
           {section('Service API', Server, urls.data.internal_url, serviceApi)}
         </>
       )}
