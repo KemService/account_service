@@ -37,6 +37,11 @@ export type Ban = {
   created_at: string; created_by: string; lifted_at: string | null; lifted_by: string; active: boolean
 }
 export type ServiceKey = { id: string; name: string; description: string; active: boolean; created_at: string }
+export type SocialProvider = {
+  provider: 'google' | 'facebook' | 'apple'; enabled: boolean; client_ids: string[]
+  has_secret: boolean; updated_at: string | null
+}
+export type Identities = { has_password: boolean; providers: string[] }
 export type Session = {
   id: string; ip: string; user_agent: string; created_at: string; last_used_at: string; current: boolean
 }

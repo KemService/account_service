@@ -87,7 +87,7 @@ export function Admins() {
                   onChange={(on) => void act('POST', `/admins/${current.id}/${on ? 'enable' : 'disable'}`)} />
                 <Switch label="Can make changes" checked={current.can_write} disabled={action.busy}
                   onChange={(can_write) => void act('PATCH', `/admins/${current.id}/permissions`, { can_write })} />
-                <Switch label="Can manage service keys" checked={current.can_manage_keys} disabled={action.busy}
+                <Switch label="Can manage service keys and social login" checked={current.can_manage_keys} disabled={action.busy}
                   onChange={(can_manage_keys) => void act('PATCH', `/admins/${current.id}/permissions`, { can_manage_keys })} />
               </>
             )}

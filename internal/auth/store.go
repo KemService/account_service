@@ -36,6 +36,49 @@ func (s store) passwordHash(ctx context.Context, playerID string) (string, error
 	return hash, err
 }
 
+// playerByIdentity trả người chơi đã liên kết danh tính, rỗng nếu chưa có.
+func (s store) playerByIdentity(ctx context.Context, provider, subject string) (string, error) {
+	var playerID string
+	err := s.db.Q(ctx).QueryRow(ctx,
+		`SELECT player_id FROM player_credentials WHERE provider=$1 AND subject=$2`, provider, subject).Scan(&playerID)
+	if postgres.NoRows(err) {
+		return "", nil
+	}
+	return playerID, err
+}
+
+// addIdentity liên kết danh tính; khóa duy nhất quyết định khi có hai request cùng lúc.
+func (s store) addIdentity(ctx context.Context, playerID, provider, subject string) error {
+	_, err := s.db.Q(ctx).Exec(ctx,
+		`INSERT INTO player_credentials (player_id, provider, subject) VALUES ($1,$2,$3)`, playerID, provider, subject)
+	switch name, ok := postgres.UniqueViolation(err); {
+	case ok && name == "player_credentials_pkey":
+		return errAlreadyLinked
+	case ok:
+		return errIdentityInUse
+	}
+	return err
+}
+
+// methods trả các cách đăng nhập; lock giữ các dòng đến hết transaction.
+func (s store) methods(ctx context.Context, playerID string, lock bool) ([]string, error) {
+	query := `SELECT provider FROM player_credentials WHERE player_id=$1 ORDER BY provider`
+	if lock {
+		query += ` FOR UPDATE`
+	}
+	rows, err := s.db.Q(ctx).Query(ctx, query, playerID)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
+func (s store) deleteIdentity(ctx context.Context, playerID, provider string) error {
+	_, err := s.db.Q(ctx).Exec(ctx,
+		`DELETE FROM player_credentials WHERE player_id=$1 AND provider=$2`, playerID, provider)
+	return err
+}
+
 type newSession struct {
 	playerID, accessHash, refreshHash string
 	accessExpires, refreshExpires     time.Time

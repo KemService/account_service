@@ -11,6 +11,8 @@ const (
 	NotFound
 	Conflict
 	TooMany
+	// Unavailable là dịch vụ bên ngoài đang lỗi.
+	Unavailable
 )
 
 // Error là lỗi an toàn để trả cho client.

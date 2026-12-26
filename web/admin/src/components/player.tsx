@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Hash, LogOut, Mail, MonitorSmartphone, UserRound, UserSearch, X } from 'lucide-react'
-import { api, time, type List, type Player, type Session } from '../api'
+import { api, time, type Identities, type List, type Player, type Session } from '../api'
 import { DateRange, FilterButtons, SelectFilter, TextFilter, useFilters } from './filters'
 import { SessionList } from './SessionList'
 import { Badge, Drawer, Identity, Modal, Row, Table, Tabs, useAction, useLoad } from './ui'
@@ -74,6 +74,7 @@ export function PlayerDrawer({ id, canWrite, onClose }: { id: string; canWrite: 
                 <dt>Name</dt><dd>{player.display_name || '—'}</dd>
                 <dt>Email</dt><dd>{player.email || '—'}</dd>
                 <dt>Joined</dt><dd>{time(player.created_at)}</dd>
+                <dt>Sign-in</dt><dd><SignInMethods id={player.id} /></dd>
               </dl>
             ),
           },
@@ -127,6 +128,15 @@ function usePlayer(id: string) {
   return useLoad(
     async () => (id ? (await api<List<Player>>('GET', `/players?id=${id}`)).items[0] ?? null : null),
     [id])
+}
+
+const methodNames: Record<string, string> = { google: 'Google', facebook: 'Facebook', apple: 'Apple' }
+
+function SignInMethods({ id }: { id: string }) {
+  const found = useLoad(() => api<Identities>('GET', `/players/${id}/identities`), [id])
+  if (!found.data) return found.status
+  const { has_password, providers } = found.data
+  return <>{[...(has_password ? ['Password'] : []), ...providers.map((p) => methodNames[p] ?? p)].join(', ') || '—'}</>
 }
 
 function Sessions({ id, canWrite }: { id: string; canWrite: boolean }) {

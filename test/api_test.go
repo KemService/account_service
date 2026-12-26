@@ -36,7 +36,7 @@ type env struct {
 }
 
 // setup tạo một schema riêng để test không đụng dữ liệu khác.
-func setup(t *testing.T) env {
+func setup(t *testing.T, options ...func(*config.Config)) env {
 	t.Helper()
 	dsn := os.Getenv("TEST_DATABASE_URL")
 	if dsn == "" {
@@ -73,13 +73,17 @@ func setup(t *testing.T) env {
 			t.Fatal(err)
 		}
 	}
-	h, err := app.Build(ctx, &config.Config{
+	cfg := &config.Config{
 		AccessTTL: time.Hour, RefreshTTL: 24 * time.Hour,
 		LoginMaxFailures: 3, LoginWindow: time.Minute, IPPerMinute: 1000,
 		AdminInitUser: "root", AdminInitPassword: "root-password", AdminSessionTTL: time.Hour,
 		AdminWebDir:  t.TempDir(),
 		PublicAPIURL: "https://api.example.com", InternalAPIURL: "http://account:8092",
-	}, db)
+	}
+	for _, option := range options {
+		option(cfg)
+	}
+	h, err := app.Build(ctx, cfg, db)
 	if err != nil {
 		t.Fatal(err)
 	}

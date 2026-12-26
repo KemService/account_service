@@ -11,6 +11,7 @@ import (
 	"github.com/KemService/account_service/internal/platform/ratelimit"
 	"github.com/KemService/account_service/internal/platform/security"
 	"github.com/KemService/account_service/internal/player"
+	"github.com/KemService/account_service/internal/social"
 )
 
 // Players là phần hồ sơ mà auth cần.
@@ -23,6 +24,11 @@ type Players interface {
 // Bans trả lỗi USER_BANNED nếu người chơi đang bị ban toàn cục.
 type Bans interface {
 	CheckAccount(ctx context.Context, playerID string) error
+}
+
+// Social xác minh token của Google, Facebook, Apple.
+type Social interface {
+	Verify(ctx context.Context, provider, token string) (social.Identity, error)
 }
 
 // Options là cấu hình phiên và giới hạn thử.
@@ -40,6 +46,7 @@ type Service struct {
 	store   store
 	players Players
 	bans    Bans
+	social  Social
 	limiter *ratelimit.Limiter
 	opts    Options
 	// dummyHash giữ thời gian đăng nhập như nhau khi username không tồn tại.
@@ -47,12 +54,12 @@ type Service struct {
 }
 
 // NewService tạo Service.
-func NewService(db *postgres.DB, players Players, bans Bans, limiter *ratelimit.Limiter, opts Options) (*Service, error) {
+func NewService(db *postgres.DB, players Players, bans Bans, identities Social, limiter *ratelimit.Limiter, opts Options) (*Service, error) {
 	dummy, err := security.HashPassword("dummy-password-for-timing")
 	if err != nil {
 		return nil, err
 	}
-	return &Service{db: db, store: store{db}, players: players, bans: bans, limiter: limiter, opts: opts, dummyHash: dummy}, nil
+	return &Service{db: db, store: store{db}, players: players, bans: bans, social: identities, limiter: limiter, opts: opts, dummyHash: dummy}, nil
 }
 
 func (s *Service) limitIP(ctx context.Context) error {
@@ -185,25 +192,35 @@ func (s *Service) Authenticate(ctx context.Context, access string) (sessionID, p
 	return sessionID, playerID, s.store.touch(ctx, sessionID)
 }
 
-// ChangePassword đổi mật khẩu và đăng xuất mọi thiết bị khác.
-func (s *Service) ChangePassword(ctx context.Context, playerID, keepSession, current, next string) error {
-	if err := security.CheckNewPassword("new_password", next); err != nil {
+// checkPassword xác nhận mật khẩu hiện tại của người đã đăng nhập.
+// Tài khoản chỉ đăng nhập bằng mạng xã hội chưa có mật khẩu nên không phải nhập.
+func (s *Service) checkPassword(ctx context.Context, playerID, password string) error {
+	hash, err := s.store.passwordHash(ctx, playerID)
+	if err != nil || hash == "" {
 		return err
 	}
 	key := "player_password:" + playerID
 	if s.limiter.Count(key) >= s.opts.MaxFailures {
 		return errRateLimited
 	}
-	hash, err := s.store.passwordHash(ctx, playerID)
-	if err != nil {
-		return err
-	}
-	if ok, err := security.VerifyPassword(current, hash); err != nil || !ok {
+	if ok, err := security.VerifyPassword(password, hash); err != nil || !ok {
 		s.limiter.Hit(key, s.opts.Window)
 		return fault.Validation("current_password", "current password is incorrect")
 	}
 	s.limiter.Reset(key)
-	if hash, err = security.HashPassword(next); err != nil {
+	return nil
+}
+
+// ChangePassword đổi (hoặc đặt lần đầu) mật khẩu và đăng xuất mọi thiết bị khác.
+func (s *Service) ChangePassword(ctx context.Context, playerID, keepSession, current, next string) error {
+	if err := security.CheckNewPassword("new_password", next); err != nil {
+		return err
+	}
+	if err := s.checkPassword(ctx, playerID, current); err != nil {
+		return err
+	}
+	hash, err := security.HashPassword(next)
+	if err != nil {
 		return err
 	}
 	return s.db.InTx(ctx, func(ctx context.Context) error {

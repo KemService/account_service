@@ -25,6 +25,7 @@ import (
 	"github.com/KemService/account_service/internal/platform/ratelimit"
 	"github.com/KemService/account_service/internal/player"
 	"github.com/KemService/account_service/internal/servicekey"
+	"github.com/KemService/account_service/internal/social"
 	"github.com/KemService/account_service/internal/verify"
 	"github.com/KemService/account_service/migrations"
 )
@@ -44,7 +45,8 @@ func Build(ctx context.Context, cfg *config.Config, db *postgres.DB) (Handlers, 
 	games := game.NewService(db)
 	bans := ban.NewService(db)
 	keys := servicekey.NewService(db)
-	sessions, err := auth.NewService(db, players, bans, limiter, auth.Options{
+	identities := social.NewService(db, cfg.SecretsKey, cfg.OutboundHTTP)
+	sessions, err := auth.NewService(db, players, bans, identities, limiter, auth.Options{
 		AccessTTL: cfg.AccessTTL, RefreshTTL: cfg.RefreshTTL,
 		MaxFailures: cfg.LoginMaxFailures, Window: cfg.LoginWindow, IPPerMinute: cfg.IPPerMinute,
 	})
@@ -74,6 +76,7 @@ func Build(ctx context.Context, cfg *config.Config, db *postgres.DB) (Handlers, 
 	bans.RegisterAdmin(api, admins, auditLog, players)
 	auditLog.RegisterAdmin(api, admins)
 	keys.RegisterAdmin(api, admins, auditLog)
+	identities.RegisterAdmin(api, admins, auditLog)
 	api.HandleFunc("GET /api/admin/api-urls", admins.Read(func(w http.ResponseWriter, r *http.Request) {
 		httpx.OK(w, map[string]string{"public_url": cfg.PublicAPIURL, "internal_url": cfg.InternalAPIURL})
 	}))

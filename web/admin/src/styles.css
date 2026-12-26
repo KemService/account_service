@@ -65,6 +65,14 @@ tbody th { width: 1%; white-space: nowrap; color: var(--muted); font-weight: 600
 .truncate { max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .list-footer { display: flex; flex-direction: column; align-items: center; gap: 8px; min-height: 56px; padding: 14px 0; }
 
+/* Card mở/đóng được, mỗi card một dòng */
+.card { max-width: 720px; margin-bottom: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
+.card > summary { display: flex; gap: 10px; align-items: center; padding: 14px 18px; cursor: pointer; list-style: none; }
+.card > summary::-webkit-details-marker { display: none; }
+.card > summary h2 { margin-right: auto; }
+.card[open] .chevron { transform: rotate(90deg); }
+.card-body { padding: 0 18px 18px; border-top: 1px solid var(--border); }
+
 /* Thành phần chung */
 .identity { display: inline-flex; gap: 10px; align-items: center; }
 .identity > span:last-child { display: flex; flex-direction: column; line-height: 1.3; }

@@ -11,6 +11,10 @@ const player = 'Bearer access_token'
 const userApi: Endpoint[] = [
   ['POST', '/api/v1/auth/register', none, 'Create a player account'],
   ['POST', '/api/v1/auth/login', none, 'Sign in and get tokens'],
+  ['POST', '/api/v1/auth/social/{provider}', none, 'Sign in with Google, Facebook or Apple'],
+  ['GET', '/api/v1/auth/identities', player, 'List sign-in methods'],
+  ['PUT', '/api/v1/auth/identities/{provider}', player, 'Link a social account'],
+  ['DELETE', '/api/v1/auth/identities/{provider}', player, 'Unlink a social account'],
   ['POST', '/api/v1/auth/refresh', none, 'Exchange a refresh token for new tokens'],
   ['POST', '/api/v1/auth/logout', player, 'Sign out this device'],
   ['POST', '/api/v1/auth/password', player, 'Change password'],

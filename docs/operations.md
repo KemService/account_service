@@ -12,7 +12,23 @@ Biến môi trường được liệt kê trong [`.env.example`](../.env.example
 - Root được tạo lần đầu từ `ADMIN_INIT_*`; đổi mật khẩu trong **My account**.
 - Admin mới tự đăng ký, ở trạng thái `pending` cho đến khi root duyệt. Từ chối là xóa.
 - Tài khoản đã duyệt có quyền đọc; root bật thêm quyền ghi, hoặc khóa tài khoản.
-- **Can manage service keys** là quyền riêng, chỉ root cấp. Quyền ghi không bao gồm nó; không có quyền này thì không thấy trang Service keys.
+- **Can manage service keys and social login** là quyền riêng, chỉ root cấp. Quyền ghi không bao gồm nó; không có quyền này thì không thấy trang Service keys và Social login.
+
+## Đăng nhập mạng xã hội
+
+Bật ở **Administration → Social login** (cần quyền **Can manage service keys and social login**). Thay đổi có hiệu lực ngay.
+
+| Provider | Cần nhập |
+|---|---|
+| Google | OAuth client ID của từng nền tảng (Android, iOS, web) |
+| Apple | Bundle ID của app, Services ID nếu đăng nhập trên web |
+| Facebook | Một App ID; App Secret nếu nhận access token |
+
+App Secret được mã hóa bằng `SECRETS_ENCRYPTION_KEY` trước khi lưu. Đặt biến này rồi khởi động lại mới lưu được secret. Đổi hoặc mất khóa thì nhập lại secret.
+
+Máy chủ cần gọi ra được `googleapis.com`, `appleid.apple.com`, `facebook.com` và `graph.facebook.com`.
+
+Database: schema nằm trong `migrations/001_init.sql`. Database tạo trước khi có bảng `social_providers` không tự thêm bảng này; chạy câu `CREATE TABLE social_providers` trong file đó một lần.
 
 ## Service keys
 
@@ -24,6 +40,8 @@ Biến môi trường được liệt kê trong [`.env.example`](../.env.example
 
 - Chạy **một instance**: bộ đếm giới hạn tần suất nằm trong bộ nhớ.
 - Chưa có khôi phục mật khẩu cho người chơi; admin không đặt lại được.
+- Đăng nhập mạng xã hội không dùng nonce: token bị lộ dùng lại được đến khi hết hạn.
+- Chưa có xóa tài khoản và thu hồi token Apple (App Store yêu cầu khi phát hành iOS), chưa có data deletion URL cho Facebook.
 - `user_data` do client của người chơi ghi và dịch vụ không kiểm tra nội dung: đừng tin nó để xếp trận, tính thưởng hay tiền trong game.
 - Đặt reverse proxy HTTPS trước cổng `8090` khi ra Internet.
 

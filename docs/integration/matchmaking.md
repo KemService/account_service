@@ -29,7 +29,7 @@ Kiểm tra theo thứ tự; khi lỗi `data` là `null`:
 
 ## Cấu hình Matchmaking
 
-Trên trang Admin của Account Service, mở **Administration → Service keys → Create key** (cần quyền **Can manage service keys**). Key chỉ hiện một lần; chép vào `USER_SERVICE_SECRET` rồi khởi động lại Matchmaking.
+Trên trang Admin của Account Service, mở **Management → Service keys → Create key** (cần quyền **Can manage service keys and social login**). Key chỉ hiện một lần; chép vào `USER_SERVICE_SECRET` rồi khởi động lại Matchmaking.
 
 ```sh
 AUTH_MODE=enabled

@@ -22,4 +22,9 @@ const (
 	CodeUsernameTaken           = "USERNAME_TAKEN"
 	CodeGameCodeTaken           = "GAME_CODE_TAKEN"
 	CodeGameDisabled            = "GAME_DISABLED"
+	CodeProviderDisabled        = "PROVIDER_DISABLED"
+	CodeSocialTokenInvalid      = "SOCIAL_TOKEN_INVALID"
+	CodeIdentityInUse           = "IDENTITY_IN_USE"
+	CodeProviderAlreadyLinked   = "PROVIDER_ALREADY_LINKED"
+	CodeLastLoginMethod         = "LAST_LOGIN_METHOD"
 )

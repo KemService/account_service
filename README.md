@@ -4,7 +4,7 @@ Dịch vụ tài khoản và xác thực dùng chung cho nhiều game.
 
 | Cổng | Dành cho | Mặc định |
 |---|---|---|
-| `8090` | Game Client: đăng ký, đăng nhập, hồ sơ, phiên | công khai |
+| `8090` | Game Client: đăng ký, đăng nhập (mật khẩu, Google, Facebook, Apple), hồ sơ, phiên | công khai |
 | `8091` | Trang và API Admin | chỉ `127.0.0.1` |
 | `8092` | Dịch vụ game (`/internal`), ví dụ Matchmaking | chỉ `127.0.0.1` |
 

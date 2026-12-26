@@ -2,12 +2,16 @@
 package config
 
 import (
+	"encoding/base64"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/KemService/account_service/internal/platform/security"
 )
 
 // Config là cấu hình của dịch vụ.
@@ -37,6 +41,11 @@ type Config struct {
 	AdminSessionTTL   time.Duration
 	AdminCookieSecure bool
 	AdminWebDir       string
+
+	// SecretsKey mã hóa secret cần đọc lại (Facebook App Secret); rỗng là không lưu được.
+	SecretsKey []byte
+	// OutboundHTTP gọi Google, Facebook, Apple; nil là mặc định. Test dùng để giả lập.
+	OutboundHTTP *http.Client
 
 	LogLevel string
 }
@@ -103,6 +112,13 @@ func Load() (*Config, error) {
 		AdminWebDir:       str("ADMIN_WEB_DIR", "web/admin/dist"),
 
 		LogLevel: str("LOG_LEVEL", "info"),
+	}
+	if v := str("SECRETS_ENCRYPTION_KEY", ""); v != "" {
+		key, err := base64.StdEncoding.DecodeString(v)
+		if err != nil || len(key) != security.SecretKeySize {
+			errs = append(errs, errors.New("SECRETS_ENCRYPTION_KEY must be 32 bytes in base64"))
+		}
+		c.SecretsKey = key
 	}
 	for _, o := range strings.Split(str("CORS_ALLOWED_ORIGINS", ""), ",") {
 		if o = strings.TrimSpace(o); o != "" {

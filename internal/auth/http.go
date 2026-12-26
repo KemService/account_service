@@ -89,6 +89,8 @@ func (s *Service) RegisterPublic(mux *http.ServeMux) {
 		httpx.OK(w, tokens)
 	})
 
+	s.registerSocial(mux)
+
 	// Người bị ban vẫn đăng xuất được nên dùng session thay vì Guard.
 	mux.HandleFunc("POST /api/v1/auth/logout", s.session(func(w http.ResponseWriter, r *http.Request) {
 		a := httpx.ActorFrom(r.Context())
@@ -151,6 +153,18 @@ func (s *Service) RegisterPublic(mux *http.ServeMux) {
 
 // RegisterAdmin gắn route admin xem và đăng xuất phiên của người chơi.
 func (s *Service) RegisterAdmin(mux *http.ServeMux, guard httpx.Guard, audit httpx.Auditor) {
+	mux.HandleFunc("GET /api/admin/players/{id}/identities", guard.Read(func(w http.ResponseWriter, r *http.Request) {
+		id, err := httpx.ID(r, "id")
+		var identities Identities
+		if err == nil {
+			identities, err = s.Identities(r.Context(), id)
+		}
+		if err != nil {
+			httpx.Error(w, r, err)
+			return
+		}
+		httpx.OK(w, identities)
+	}))
 	mux.HandleFunc("DELETE /api/admin/players/{id}/sessions/{session_id}", guard.Write(func(w http.ResponseWriter, r *http.Request) {
 		id, err := httpx.ID(r, "id")
 		var session string

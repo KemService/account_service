@@ -19,6 +19,15 @@ CREATE TABLE player_credentials (
     UNIQUE (provider, subject)
 );
 
+-- Cấu hình đăng nhập mạng xã hội; secret_enc là App Secret đã mã hóa, không lưu bản rõ.
+CREATE TABLE social_providers (
+    provider   text PRIMARY KEY CHECK (provider IN ('google', 'facebook', 'apple')),
+    enabled    boolean NOT NULL DEFAULT false,
+    client_ids text[] NOT NULL DEFAULT '{}',
+    secret_enc text NOT NULL DEFAULT '',
+    updated_at timestamptz NOT NULL DEFAULT now()
+);
+
 CREATE TABLE player_sessions (
     id                 uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     player_id          uuid NOT NULL REFERENCES players (id) ON DELETE CASCADE,
