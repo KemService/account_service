@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/KemService/account_service/internal/platform/fault"
 )
 
 // RequestID trả mã request do middleware Base gắn.
@@ -42,7 +44,7 @@ func Base(next http.Handler, trustProxy bool) http.Handler {
 					panic(rec)
 				}
 				slog.Error("panic recovered", "path", r.URL.Path, "request_id", id, "panic", rec)
-				write(w, http.StatusInternalServerError, Envelope{Code: "INTERNAL_ERROR", Message: "internal server error"})
+				write(w, http.StatusInternalServerError, Envelope{ErrorCode: fault.CodeInternal, ErrorMessage: "internal server error"})
 			}
 		}()
 		next.ServeHTTP(w, r.WithContext(ctx))
@@ -73,7 +75,7 @@ func CORS(next http.Handler, origins []string) http.Handler {
 func Health(mux *http.ServeMux, ping func(context.Context) error) {
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		if err := ping(r.Context()); err != nil {
-			write(w, http.StatusServiceUnavailable, Envelope{Code: "SERVICE_UNAVAILABLE", Message: "database is not ready"})
+			write(w, http.StatusServiceUnavailable, Envelope{ErrorCode: fault.CodeServiceUnavailable, ErrorMessage: "database is not ready"})
 			return
 		}
 		OK(w, map[string]string{"status": "ok"})
@@ -82,5 +84,5 @@ func Health(mux *http.ServeMux, ping func(context.Context) error) {
 
 // NotFound trả envelope 404 cho đường dẫn không tồn tại.
 func NotFound(w http.ResponseWriter, _ *http.Request) {
-	write(w, http.StatusNotFound, Envelope{Code: "NOT_FOUND", Message: "resource not found"})
+	write(w, http.StatusNotFound, Envelope{ErrorCode: fault.CodeNotFound, ErrorMessage: "resource not found"})
 }

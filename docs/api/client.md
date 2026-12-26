@@ -3,10 +3,11 @@
 Gốc: `http://<host>:8090`. Mọi phản hồi có dạng:
 
 ```json
-{"success":true,"code":"OK","message":"OK","data":{}}
+{"success":true,"error_code":"","error_message":"","data":{}}
 ```
 
-Khi lỗi, `success` là `false` và `message` là câu tiếng Anh hiển thị được cho người chơi.
+Bốn trường luôn có mặt. Khi thành công, `error_code` và `error_message` là chuỗi rỗng.
+Khi lỗi, `success` là `false`, `error_code` là mã ở bảng dưới và `error_message` là câu tiếng Anh hiển thị được cho người chơi.
 Route cần đăng nhập dùng header `Authorization: Bearer <access_token>`.
 
 | Route | Body | Ghi chú |
@@ -31,7 +32,7 @@ Username 3–32 ký tự `a-z 0-9 _ .` (không phân biệt hoa thường); mậ
 
 ## Mã lỗi
 
-| HTTP | `code` | Ý nghĩa |
+| HTTP | `error_code` | Ý nghĩa |
 |---|---|---|
 | 400 | `VALIDATION_ERROR` | `data.field` là trường sai |
 | 400 | `INVALID_REQUEST` | Body không phải JSON object |

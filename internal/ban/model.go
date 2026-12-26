@@ -53,7 +53,7 @@ func (b Ban) Error() *fault.Error {
 		scope = "You are banned from this game "
 	}
 	return &fault.Error{
-		Kind: fault.Forbidden, Code: "USER_BANNED",
+		Kind: fault.Forbidden, Code: fault.CodeUserBanned,
 		Message: scope + until + ". Reason: " + b.Reason,
 		Data:    Notice{Reason: b.Reason, ExpiresAt: b.ExpiresAt},
 	}

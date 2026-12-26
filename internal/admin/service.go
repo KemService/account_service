@@ -162,7 +162,7 @@ func (s *Service) Login(ctx context.Context, username, password string) (User, s
 	}
 	s.limiter.Reset(key)
 	if u.Status == StatusDisabled {
-		return User{}, "", fault.New(fault.Forbidden, "ACCOUNT_DISABLED", "this account has been disabled")
+		return User{}, "", fault.New(fault.Forbidden, fault.CodeAccountDisabled, "this account has been disabled")
 	}
 	token, err := s.open(ctx, u.ID)
 	if err != nil {

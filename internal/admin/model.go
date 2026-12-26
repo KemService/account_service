@@ -58,8 +58,8 @@ type Session struct {
 }
 
 var (
-	errCredentials = fault.New(fault.Unauthorized, "INVALID_CREDENTIALS", "invalid username or password")
-	errRateLimited = fault.New(fault.TooMany, "RATE_LIMITED", "too many attempts, try again later")
-	errSignIn      = fault.New(fault.Unauthorized, "UNAUTHENTICATED", "authentication required")
-	errTransition  = fault.New(fault.Conflict, "INVALID_STATUS_TRANSITION", "operation is not allowed for this account")
+	errCredentials = fault.New(fault.Unauthorized, fault.CodeInvalidCredentials, "invalid username or password")
+	errRateLimited = fault.New(fault.TooMany, fault.CodeRateLimited, "too many attempts, try again later")
+	errSignIn      = fault.New(fault.Unauthorized, fault.CodeUnauthenticated, "authentication required")
+	errTransition  = fault.New(fault.Conflict, fault.CodeInvalidStatusTransition, "operation is not allowed for this account")
 )

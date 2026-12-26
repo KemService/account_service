@@ -11,19 +11,21 @@ Content-Type: application/json
 ```
 
 ```json
-{"success":true,"code":"OK","message":"OK","data":{"user_id":"<uuid>","user_data":{"mmr":1500}}}
+{"success":true,"error_code":"","error_message":"","data":{"user_id":"<uuid>","user_data":{"mmr":1500}}}
 ```
+
+Khi thành công, `error_code` và `error_message` là chuỗi rỗng.
 
 Kiểm tra theo thứ tự; khi lỗi `data` là `null`:
 
-| Trường hợp | HTTP và `code` |
+| Trường hợp | HTTP và `error_code` |
 |---|---|
 | Key sai, đã tắt hoặc đã xóa | 401 `UNAUTHORIZED` |
 | Body thiếu hoặc sai | 400 `INVALID_REQUEST` |
 | Token sai, hết hạn, đã thu hồi | 403 `INVALID_TOKEN` |
 | Game không tồn tại | 404 `NOT_FOUND` |
 | Game đang tắt | 403 `GAME_DISABLED` |
-| Bị ban toàn cục hoặc ở game này | 403 `USER_BANNED`, `message` kèm lý do |
+| Bị ban toàn cục hoặc ở game này | 403 `USER_BANNED`, `error_message` kèm lý do |
 
 ## Cấu hình Matchmaking
 

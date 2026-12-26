@@ -12,10 +12,10 @@ import (
 
 // Envelope là khung phản hồi của mọi API.
 type Envelope struct {
-	Success bool   `json:"success"`
-	Code    string `json:"code"`
-	Message string `json:"message"`
-	Data    any    `json:"data"`
+	Success      bool   `json:"success"`
+	ErrorCode    string `json:"error_code"`
+	ErrorMessage string `json:"error_message"`
+	Data         any    `json:"data"`
 }
 
 var statuses = map[fault.Kind]int{
@@ -38,22 +38,22 @@ func write(w http.ResponseWriter, status int, body Envelope) {
 
 // OK trả 200 kèm data.
 func OK(w http.ResponseWriter, data any) {
-	write(w, http.StatusOK, Envelope{Success: true, Code: "OK", Message: "OK", Data: data})
+	write(w, http.StatusOK, Envelope{Success: true, Data: data})
 }
 
 // Created trả 201 kèm data.
 func Created(w http.ResponseWriter, data any) {
-	write(w, http.StatusCreated, Envelope{Success: true, Code: "OK", Message: "Created", Data: data})
+	write(w, http.StatusCreated, Envelope{Success: true, Data: data})
 }
 
 // Error trả lỗi nghiệp vụ; lỗi khác được ghi log và trả INTERNAL_ERROR.
 func Error(w http.ResponseWriter, r *http.Request, err error) {
 	var f *fault.Error
 	if errors.As(err, &f) {
-		write(w, statuses[f.Kind], Envelope{Code: f.Code, Message: f.Message, Data: f.Data})
+		write(w, statuses[f.Kind], Envelope{ErrorCode: f.Code, ErrorMessage: f.Message, Data: f.Data})
 		return
 	}
 	slog.Error("request failed", "method", r.Method, "path", r.URL.Path,
 		"request_id", RequestID(r.Context()), "error", err.Error())
-	write(w, http.StatusInternalServerError, Envelope{Code: "INTERNAL_ERROR", Message: "internal server error"})
+	write(w, http.StatusInternalServerError, Envelope{ErrorCode: fault.CodeInternal, ErrorMessage: "internal server error"})
 }

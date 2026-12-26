@@ -27,8 +27,8 @@ type Tokens struct {
 
 var (
 	// ErrInvalidToken là token sai, hết hạn hoặc đã thu hồi.
-	ErrInvalidToken = fault.New(fault.Unauthorized, "INVALID_TOKEN", "session is invalid or expired")
+	ErrInvalidToken = fault.New(fault.Unauthorized, fault.CodeInvalidToken, "session is invalid or expired")
 
-	errCredentials = fault.New(fault.Unauthorized, "INVALID_CREDENTIALS", "invalid username or password")
-	errRateLimited = fault.New(fault.TooMany, "RATE_LIMITED", "too many attempts, try again later")
+	errCredentials = fault.New(fault.Unauthorized, fault.CodeInvalidCredentials, "invalid username or password")
+	errRateLimited = fault.New(fault.TooMany, fault.CodeRateLimited, "too many attempts, try again later")
 )

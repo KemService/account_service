@@ -27,9 +27,9 @@ func scan(row pgx.Row) (Player, error) {
 func conflict(err error) error {
 	switch name, ok := postgres.UniqueViolation(err); {
 	case ok && name == "players_email_uq":
-		return fault.New(fault.Conflict, "EMAIL_TAKEN", "email is already in use")
+		return fault.New(fault.Conflict, fault.CodeEmailTaken, "email is already in use")
 	case ok:
-		return fault.New(fault.Conflict, "USERNAME_TAKEN", "username is already taken")
+		return fault.New(fault.Conflict, fault.CodeUsernameTaken, "username is already taken")
 	}
 	return err
 }

@@ -23,7 +23,7 @@ func Decode(r *http.Request, dst any) error { return DecodeLimit(r, dst, maxBody
 
 // DecodeLimit là Decode với giới hạn body riêng.
 func DecodeLimit(r *http.Request, dst any, limit int64) error {
-	invalid := fault.New(fault.Invalid, "INVALID_REQUEST", "request body must be a valid JSON object")
+	invalid := fault.New(fault.Invalid, fault.CodeInvalidRequest, "request body must be a valid JSON object")
 	dec := json.NewDecoder(io.LimitReader(r.Body, limit))
 	if err := dec.Decode(dst); err != nil {
 		return invalid

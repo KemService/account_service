@@ -23,11 +23,11 @@ import (
 )
 
 type response struct {
-	Status  int
-	Success bool            `json:"success"`
-	Code    string          `json:"code"`
-	Message *string         `json:"message"`
-	Data    json.RawMessage `json:"data"`
+	Status       int
+	Success      bool            `json:"success"`
+	ErrorCode    *string         `json:"error_code"`
+	ErrorMessage *string         `json:"error_message"`
+	Data         json.RawMessage `json:"data"`
 }
 
 type env struct {
@@ -118,8 +118,16 @@ func call(t *testing.T, client *http.Client, method, target, bearer string, body
 
 func expect(t *testing.T, r response, status int, code string) response {
 	t.Helper()
-	if r.Status != status || r.Code != code || r.Success != (status < 300) || r.Message == nil || len(r.Data) == 0 {
-		t.Fatalf("got %d %s %s, want %d %s", r.Status, r.Code, r.Data, status, code)
+	// "OK" là phản hồi thành công: error_code và error_message đều rỗng.
+	want := code
+	if code == "OK" {
+		want = ""
+	}
+	if r.ErrorCode == nil || r.ErrorMessage == nil || len(r.Data) == 0 {
+		t.Fatalf("got %d %s: response is missing fields", r.Status, r.Data)
+	}
+	if r.Status != status || *r.ErrorCode != want || r.Success != (status < 300) || (*r.ErrorMessage == "") != r.Success {
+		t.Fatalf("got %d %q %s, want %d %s", r.Status, *r.ErrorCode, r.Data, status, code)
 	}
 	return r
 }
@@ -241,8 +249,8 @@ func TestPlayerSessionsAndContract(t *testing.T) {
 	bans := adm + "/players/" + first.Player.ID + "/bans"
 	gameBan := decode[item](t, expect(t, call(t, root, "POST", bans, "", m{"game_id": game.ID, "reason": "cheating", "duration_hours": 24}), 201, "OK"))
 	banned := expect(t, verify(access, "chess"), 403, "USER_BANNED")
-	if string(banned.Data) != "null" || !bytes.Contains([]byte(*banned.Message), []byte("cheating")) {
-		t.Fatalf("banned = %s %s", *banned.Message, banned.Data)
+	if string(banned.Data) != "null" || !bytes.Contains([]byte(*banned.ErrorMessage), []byte("cheating")) {
+		t.Fatalf("banned = %s %s", *banned.ErrorMessage, banned.Data)
 	}
 	expect(t, call(t, c, "GET", api+"/me", access, nil), 200, "OK")
 	expect(t, call(t, root, "POST", adm+"/bans/"+gameBan.ID+"/lift", "", nil), 200, "OK")

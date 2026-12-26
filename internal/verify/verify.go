@@ -63,7 +63,7 @@ func (s *Service) Verify(ctx context.Context, accessToken, gameCode string) (Res
 		var f *fault.Error
 		if errors.As(err, &f) && f.Kind == fault.Unauthorized {
 			// Hợp đồng yêu cầu 403 cho token người chơi; 401 dành cho token dịch vụ.
-			return Result{}, fault.New(fault.Forbidden, "INVALID_TOKEN", "Your session is invalid or expired. Please sign in again.")
+			return Result{}, fault.New(fault.Forbidden, fault.CodeInvalidToken, "Your session is invalid or expired. Please sign in again.")
 		}
 		return Result{}, err
 	}
@@ -96,7 +96,7 @@ func (s *Service) Register(mux *http.ServeMux) {
 			return
 		}
 		if !valid {
-			httpx.Error(w, r, fault.New(fault.Unauthorized, "UNAUTHORIZED", "invalid service token"))
+			httpx.Error(w, r, fault.New(fault.Unauthorized, fault.CodeUnauthorized, "invalid service token"))
 			return
 		}
 		var req struct {
@@ -108,7 +108,7 @@ func (s *Service) Register(mux *http.ServeMux) {
 			return
 		}
 		if req.AccessToken == "" || strings.TrimSpace(req.GameCode) == "" {
-			httpx.Error(w, r, fault.New(fault.Invalid, "INVALID_REQUEST", "access_token and game_code are required"))
+			httpx.Error(w, r, fault.New(fault.Invalid, fault.CodeInvalidRequest, "access_token and game_code are required"))
 			return
 		}
 		res, err := s.Verify(r.Context(), req.AccessToken, strings.TrimSpace(req.GameCode))

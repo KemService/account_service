@@ -24,9 +24,9 @@ func scan(row pgx.Row) (User, error) {
 	}
 	if name, dup := postgres.UniqueViolation(err); dup {
 		if name == "admin_users_email_uq" {
-			return u, fault.New(fault.Conflict, "EMAIL_TAKEN", "email is already in use")
+			return u, fault.New(fault.Conflict, fault.CodeEmailTaken, "email is already in use")
 		}
-		return u, fault.New(fault.Conflict, "USERNAME_TAKEN", "username is already taken")
+		return u, fault.New(fault.Conflict, fault.CodeUsernameTaken, "username is already taken")
 	}
 	return u, err
 }

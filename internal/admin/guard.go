@@ -55,11 +55,11 @@ func (s *Service) require(allowed func(User) bool, message string, next http.Han
 	return s.signedIn(func(w http.ResponseWriter, r *http.Request) {
 		u := userFrom(r.Context())
 		if u.Status != StatusActive {
-			httpx.Error(w, r, fault.New(fault.Forbidden, "PENDING_APPROVAL", "your account is waiting for approval"))
+			httpx.Error(w, r, fault.New(fault.Forbidden, fault.CodePendingApproval, "your account is waiting for approval"))
 			return
 		}
 		if !allowed(u) {
-			httpx.Error(w, r, fault.New(fault.Forbidden, "FORBIDDEN", message))
+			httpx.Error(w, r, fault.New(fault.Forbidden, fault.CodeForbidden, message))
 			return
 		}
 		next(w, r)
@@ -90,7 +90,7 @@ func CSRF(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		safe := r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodOptions
 		if !safe && r.Header.Get("X-Requested-With") != "XMLHttpRequest" {
-			httpx.Error(w, r, fault.New(fault.Forbidden, "CSRF_HEADER_MISSING", "missing X-Requested-With header"))
+			httpx.Error(w, r, fault.New(fault.Forbidden, fault.CodeCSRFHeaderMissing, "missing X-Requested-With header"))
 			return
 		}
 		next.ServeHTTP(w, r)

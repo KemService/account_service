@@ -49,7 +49,7 @@ func scan(row pgx.Row) (Game, error) {
 		return g, fault.Missing("game")
 	}
 	if _, dup := postgres.UniqueViolation(err); dup {
-		return g, fault.New(fault.Conflict, "GAME_CODE_TAKEN", "game code already exists")
+		return g, fault.New(fault.Conflict, fault.CodeGameCodeTaken, "game code already exists")
 	}
 	return g, err
 }
@@ -116,7 +116,7 @@ func (s *Service) ActiveByCode(ctx context.Context, code string) (Game, error) {
 		return Game{}, err
 	}
 	if !g.Active {
-		return Game{}, fault.New(fault.Forbidden, "GAME_DISABLED", "this game is currently disabled")
+		return Game{}, fault.New(fault.Forbidden, fault.CodeGameDisabled, "this game is currently disabled")
 	}
 	return g, nil
 }

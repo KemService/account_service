@@ -30,10 +30,10 @@ func New(kind Kind, code, message string) *Error {
 
 // Validation là lỗi dữ liệu nhập của một trường.
 func Validation(field, message string) *Error {
-	return &Error{Kind: Invalid, Code: "VALIDATION_ERROR", Message: message, Data: map[string]string{"field": field}}
+	return &Error{Kind: Invalid, Code: CodeValidation, Message: message, Data: map[string]string{"field": field}}
 }
 
 // Missing là lỗi không tìm thấy.
 func Missing(what string) *Error {
-	return New(NotFound, "NOT_FOUND", what+" not found")
+	return New(NotFound, CodeNotFound, what+" not found")
 }

@@ -1,4 +1,8 @@
 // Lớp duy nhất gọi API. Web không tự quyết định nghiệp vụ, chỉ hiển thị kết quả.
+// Mã trong error_code mà web cần nhận ra; UNKNOWN_ERROR dùng khi phản hồi không có mã.
+const UNAUTHENTICATED = 'UNAUTHENTICATED'
+const UNKNOWN_ERROR = 'ERROR'
+
 export class ApiError extends Error {
   constructor(public status: number, public code: string, message: string) {
     super(message)
@@ -13,8 +17,8 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
   })
   const json = await res.json().catch(() => null)
   if (!res.ok || !json?.success) {
-    if (res.status === 401 && json?.code === 'UNAUTHENTICATED') window.dispatchEvent(new Event('signed-out'))
-    throw new ApiError(res.status, json?.code ?? 'ERROR', json?.message ?? 'Request failed')
+    if (res.status === 401 && json?.error_code === UNAUTHENTICATED) window.dispatchEvent(new Event('signed-out'))
+    throw new ApiError(res.status, json?.error_code || UNKNOWN_ERROR, json?.error_message || 'Request failed')
   }
   return json.data as T
 }
