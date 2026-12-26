@@ -1,0 +1,25 @@
+# Cấu hình agent / IDE — không phải source ứng dụng
+.claude/
+.codex/
+.cursor/
+
+# Go build & dependencies
+vendor/
+bin/
+
+# Coverage & test artifacts
+coverage/
+*.out
+*.test
+coverage.html
+coverage.txt
+coverage.xml
+*.coverprofile
+profile.cov
+
+# Secrets
+.env
+.env.*
+
+# graphify output (đã được prune mặc định; giữ rõ ràng)
+graphify-out/

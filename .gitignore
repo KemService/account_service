@@ -29,6 +29,12 @@ go.work.sum
 # env file
 .env
 
+# graphify knowledge graph (local build artifacts)
+graphify-out/
+
 # Editor/IDE
 # .idea/
 # .vscode/
+.claude
+.cursor
+.codex
