@@ -79,6 +79,24 @@ func (s store) deleteIdentity(ctx context.Context, playerID, provider string) er
 	return err
 }
 
+// addDeletion ghi yêu cầu xóa dữ liệu từ Facebook; playerID rỗng là đã xử lý xong.
+func (s store) addDeletion(ctx context.Context, code, playerID string) error {
+	_, err := s.db.Q(ctx).Exec(ctx,
+		`INSERT INTO data_deletions (code, player_id) VALUES ($1, NULLIF($2,'')::uuid)`, code, playerID)
+	return err
+}
+
+// deletionPlayer trả người chơi còn chờ xóa của yêu cầu, rỗng nếu đã xong.
+func (s store) deletionPlayer(ctx context.Context, code string) (string, error) {
+	var playerID string
+	err := s.db.Q(ctx).QueryRow(ctx,
+		`SELECT COALESCE(player_id::text, '') FROM data_deletions WHERE code=$1`, code).Scan(&playerID)
+	if postgres.NoRows(err) {
+		return "", fault.Missing("deletion request")
+	}
+	return playerID, err
+}
+
 type newSession struct {
 	playerID, accessHash, refreshHash string
 	accessExpires, refreshExpires     time.Time

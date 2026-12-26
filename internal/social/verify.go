@@ -132,5 +132,5 @@ func (s *Service) facebookAccess(ctx context.Context, cfg Provider, token string
 	if me.ID != d.UserID {
 		return Identity{}, errToken
 	}
-	return Identity{Subject: me.ID, Email: me.Email, Name: me.Name}, nil
+	return Identity{Subject: me.ID, Email: me.Email, Name: me.Name, ClientID: appID}, nil
 }

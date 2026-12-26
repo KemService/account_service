@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/KemService/account_service/internal/game"
 	"github.com/KemService/account_service/internal/platform/fault"
@@ -98,10 +99,13 @@ func (s *Service) RegisterPublic(mux *http.ServeMux, guard func(http.HandlerFunc
 
 type adminView struct {
 	Player
-	Banned bool `json:"banned"`
+	Banned      bool       `json:"banned"`
+	ArchivedAt  *time.Time `json:"archived_at"`
+	DeletableAt *time.Time `json:"deletable_at"`
+	Deletable   bool       `json:"deletable"`
 }
 
-func withBans(ctx context.Context, bans Bans, players ...Player) ([]adminView, error) {
+func (s *Service) adminViews(ctx context.Context, bans Bans, players ...Player) ([]adminView, error) {
 	ids := make([]string, len(players))
 	for i, p := range players {
 		ids[i] = p.ID
@@ -113,11 +117,16 @@ func withBans(ctx context.Context, bans Bans, players ...Player) ([]adminView, e
 	views := make([]adminView, len(players))
 	for i, p := range players {
 		views[i] = adminView{Player: p, Banned: banned[p.ID]}
+		if p.ArchivedAt != nil {
+			a := s.archived(*p.ArchivedAt)
+			views[i].ArchivedAt, views[i].DeletableAt = &a.ArchivedAt, &a.DeletableAt
+			views[i].Deletable = !time.Now().Before(a.DeletableAt)
+		}
 	}
 	return views, nil
 }
 
-// adminFilter đọc q, id, name, email, status (active, banned), from và to.
+// adminFilter đọc q, id, name, email, status (active, banned, archived, deletable), from và to.
 func adminFilter(r *http.Request, bans Bans) (Filter, error) {
 	q := r.URL.Query()
 	f := Filter{
@@ -133,14 +142,21 @@ func adminFilter(r *http.Request, bans Bans) (Filter, error) {
 	if f.To, err = httpx.QueryTime(r, "to"); err != nil {
 		return f, err
 	}
-	switch r.URL.Query().Get("status") {
+	archived := true
+	switch q.Get("status") {
 	case "":
 	case "banned":
 		f.Only, err = bans.BannedIDs(r.Context())
 	case "active":
+		archived = false
+		f.Archived = &archived
 		f.Except, err = bans.BannedIDs(r.Context())
+	case "archived":
+		f.Archived = &archived
+	case "deletable":
+		f.Deletable = true
 	default:
-		err = fault.Validation("status", "status must be active or banned")
+		err = fault.Validation("status", "status must be active, banned, archived or deletable")
 	}
 	return f, err
 }
@@ -157,8 +173,26 @@ func dataFilter(r *http.Request) (DataFilter, error) {
 	return f, err
 }
 
-// RegisterAdmin gắn route admin xem người chơi. Admin không sửa hồ sơ hay user_data.
-func (s *Service) RegisterAdmin(mux *http.ServeMux, guard httpx.Guard, bans Bans) {
+// RegisterAdmin gắn route admin xem người chơi, khôi phục và xóa hẳn tài khoản lưu trữ.
+// Admin không sửa hồ sơ hay user_data.
+func (s *Service) RegisterAdmin(mux *http.ServeMux, guard httpx.Guard, audit httpx.Auditor, bans Bans) {
+	change := func(action string, run func(context.Context, string) error) http.HandlerFunc {
+		return guard.Write(func(w http.ResponseWriter, r *http.Request) {
+			id, err := httpx.ID(r, "id")
+			if err == nil {
+				err = run(r.Context(), id)
+			}
+			if err != nil {
+				httpx.Error(w, r, err)
+				return
+			}
+			audit.Record(r.Context(), action, "player", id, nil)
+			httpx.OK(w, nil)
+		})
+	}
+	mux.HandleFunc("POST /api/admin/players/{id}/restore", change("player.restore", s.Restore))
+	mux.HandleFunc("DELETE /api/admin/players/{id}", change("player.purge", s.Purge))
+
 	mux.HandleFunc("GET /api/admin/players", guard.Read(func(w http.ResponseWriter, r *http.Request) {
 		page := httpx.ParsePage(r)
 		filter, err := adminFilter(r, bans)
@@ -171,7 +205,7 @@ func (s *Service) RegisterAdmin(mux *http.ServeMux, guard httpx.Guard, bans Bans
 			httpx.Error(w, r, err)
 			return
 		}
-		views, err := withBans(r.Context(), bans, players...)
+		views, err := s.adminViews(r.Context(), bans, players...)
 		if err != nil {
 			httpx.Error(w, r, err)
 			return

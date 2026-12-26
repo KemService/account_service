@@ -26,18 +26,20 @@ func (s *Service) RegisterAdmin(mux *http.ServeMux, guard Guard, audit httpx.Aud
 			Enabled   bool     `json:"enabled"`
 			ClientIDs []string `json:"client_ids"`
 			Secret    *string  `json:"secret"`
+			TeamID    string   `json:"team_id"`
+			KeyID     string   `json:"key_id"`
 		}
 		err := httpx.Decode(r, &req)
 		var p Provider
 		if err == nil {
-			p, err = s.Save(r.Context(), r.PathValue("provider"), Change{req.Enabled, req.ClientIDs, req.Secret})
+			p, err = s.Save(r.Context(), r.PathValue("provider"), Change{req.Enabled, req.ClientIDs, req.Secret, req.TeamID, req.KeyID})
 		}
 		if err != nil {
 			httpx.Error(w, r, err)
 			return
 		}
 		audit.Record(r.Context(), "social_provider.update", "social_provider", p.Provider,
-			map[string]any{"enabled": p.Enabled, "client_ids": p.ClientIDs, "secret_changed": req.Secret != nil})
+			map[string]any{"enabled": p.Enabled, "client_ids": p.ClientIDs, "team_id": p.TeamID, "key_id": p.KeyID, "secret_changed": req.Secret != nil})
 		httpx.OK(w, p)
 	}))
 }

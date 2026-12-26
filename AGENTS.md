@@ -16,7 +16,7 @@
 
 ## Trang Admin
 - Web chỉ hiển thị và gọi API; quyền và nghiệp vụ nằm ở API.
-- Admin chỉ xem hồ sơ và game data của người chơi; không sửa, không đặt lại mật khẩu. Thao tác duy nhất trên người chơi: ban/gỡ ban và đăng xuất phiên (cần quyền ghi).
+- Admin chỉ xem hồ sơ và game data của người chơi; không sửa, không đặt lại mật khẩu. Thao tác duy nhất trên người chơi: ban/gỡ ban, đăng xuất phiên, khôi phục hoặc xóa hẳn tài khoản người chơi đã yêu cầu xóa (cần quyền ghi).
 - Theme light, toàn bộ tiếng Anh, switch thay checkbox, card mở/đóng được, mỗi card một dòng.
 
 ## graphify

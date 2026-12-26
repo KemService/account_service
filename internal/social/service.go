@@ -29,6 +29,7 @@ const (
 	maxClientIDs   = 10
 	maxClientIDLen = 255
 	maxSecretLen   = 255
+	maxKeyLen      = 2048 // private key .p8 của Apple
 )
 
 // Identity là danh tính đã được provider xác nhận. Email chỉ có khi dùng được.
@@ -36,24 +37,31 @@ type Identity struct {
 	Subject string
 	Email   string
 	Name    string
+	// ClientID là client ID (audience) mà token được cấp cho.
+	ClientID string
 }
 
-// Provider là cấu hình của một provider; App Secret không bao giờ trả ra.
+// Provider là cấu hình của một provider; secret không bao giờ trả ra.
 type Provider struct {
 	Provider  string     `json:"provider"`
 	Enabled   bool       `json:"enabled"`
 	ClientIDs []string   `json:"client_ids"`
 	HasSecret bool       `json:"has_secret"`
+	TeamID    string     `json:"team_id"`
+	KeyID     string     `json:"key_id"`
 	UpdatedAt *time.Time `json:"updated_at"`
 
 	secretEnc string
 }
 
 // Change là cấu hình mới. Secret nil là giữ nguyên, rỗng là xóa.
+// Secret là App Secret của Facebook hoặc private key .p8 của Apple; TeamID và KeyID chỉ dùng cho Apple.
 type Change struct {
 	Enabled   bool
 	ClientIDs []string
 	Secret    *string
+	TeamID    string
+	KeyID     string
 }
 
 // Service là nghiệp vụ đăng nhập mạng xã hội.
@@ -64,7 +72,7 @@ type Service struct {
 	keys   keyCache
 }
 
-// NewService tạo Service. key rỗng thì không lưu được App Secret; client nil dùng mặc định.
+// NewService tạo Service. key rỗng thì không lưu được secret; client nil dùng mặc định.
 func NewService(db *postgres.DB, key []byte, client *http.Client) *Service {
 	if client == nil {
 		client = &http.Client{Timeout: 10 * time.Second}
@@ -75,11 +83,11 @@ func NewService(db *postgres.DB, key []byte, client *http.Client) *Service {
 // Known cho biết provider có được hỗ trợ không.
 func Known(provider string) bool { return slices.Contains(providers, provider) }
 
-const columns = `provider, enabled, client_ids, secret_enc, updated_at`
+const columns = `provider, enabled, client_ids, secret_enc, team_id, key_id, updated_at`
 
 func scan(row pgx.Row) (Provider, error) {
 	var p Provider
-	err := row.Scan(&p.Provider, &p.Enabled, &p.ClientIDs, &p.secretEnc, &p.UpdatedAt)
+	err := row.Scan(&p.Provider, &p.Enabled, &p.ClientIDs, &p.secretEnc, &p.TeamID, &p.KeyID, &p.UpdatedAt)
 	p.HasSecret = p.secretEnc != ""
 	return p, err
 }
@@ -140,17 +148,23 @@ func (s *Service) Save(ctx context.Context, provider string, c Change) (Provider
 	if c.Enabled && len(ids) == 0 {
 		return Provider{}, fault.Validation("client_ids", "add a client ID before enabling")
 	}
+	c.TeamID, c.KeyID = strings.TrimSpace(c.TeamID), strings.TrimSpace(c.KeyID)
+	if err := checkAppleIDs(provider, c); err != nil {
+		return Provider{}, err
+	}
 	var encrypted *string
 	if c.Secret != nil {
 		secret := strings.TrimSpace(*c.Secret)
 		switch {
 		case secret == "":
-		case provider != Facebook:
-			return Provider{}, fault.Validation("secret", "only Facebook uses an app secret")
-		case len(secret) > maxSecretLen:
+		case provider == Google:
+			return Provider{}, fault.Validation("secret", "Google does not use a secret")
+		case provider == Facebook && len(secret) > maxSecretLen:
 			return Provider{}, fault.Validation("secret", "app secret is too long")
+		case provider == Apple && !validAppleKey(secret):
+			return Provider{}, fault.Validation("secret", "private key must be the content of the .p8 file from Apple")
 		case len(s.key) == 0:
-			return Provider{}, fault.Validation("secret", "set SECRETS_ENCRYPTION_KEY on the server before saving an app secret")
+			return Provider{}, fault.Validation("secret", "set SECRETS_ENCRYPTION_KEY on the server before saving a secret")
 		default:
 			if secret, err = security.Encrypt(s.key, provider, secret); err != nil {
 				return Provider{}, err
@@ -159,8 +173,9 @@ func (s *Service) Save(ctx context.Context, provider string, c Change) (Provider
 		encrypted = &secret
 	}
 	return scan(s.db.Q(ctx).QueryRow(ctx,
-		`INSERT INTO social_providers (provider, enabled, client_ids, secret_enc) VALUES ($1,$2,$3,COALESCE($4,''))
+		`INSERT INTO social_providers (provider, enabled, client_ids, secret_enc, team_id, key_id)
+		 VALUES ($1,$2,$3,COALESCE($4,''),$5,$6)
 		 ON CONFLICT (provider) DO UPDATE SET enabled=EXCLUDED.enabled, client_ids=EXCLUDED.client_ids,
-		 secret_enc=COALESCE($4, social_providers.secret_enc), updated_at=now() RETURNING `+columns,
-		provider, c.Enabled, ids, encrypted))
+		 secret_enc=COALESCE($4, social_providers.secret_enc), team_id=EXCLUDED.team_id, key_id=EXCLUDED.key_id, updated_at=now() RETURNING `+columns,
+		provider, c.Enabled, ids, encrypted, c.TeamID, c.KeyID))
 }

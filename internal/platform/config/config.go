@@ -23,15 +23,17 @@ type Config struct {
 	AdminAddr    string
 	InternalAddr string
 
-	// Địa chỉ gốc bên ngoài của API, chỉ để hiển thị trên trang Admin.
+	// Địa chỉ gốc bên ngoài của API: hiển thị trên trang Admin và ghép URL trạng thái xóa dữ liệu.
 	PublicAPIURL   string
 	InternalAPIURL string
 
 	TrustProxy  bool
 	CORSOrigins []string
 
-	AccessTTL        time.Duration
-	RefreshTTL       time.Duration
+	AccessTTL  time.Duration
+	RefreshTTL time.Duration
+	// ArchiveRetention là thời gian lưu trữ tối thiểu trước khi admin được xóa hẳn tài khoản.
+	ArchiveRetention time.Duration
 	LoginMaxFailures int
 	LoginWindow      time.Duration
 	IPPerMinute      int
@@ -100,6 +102,7 @@ func Load() (*Config, error) {
 
 		AccessTTL:        time.Duration(num("ACCESS_TOKEN_TTL_MIN", 60)) * time.Minute,
 		RefreshTTL:       time.Duration(num("REFRESH_TOKEN_TTL_DAYS", 30)) * 24 * time.Hour,
+		ArchiveRetention: time.Duration(num("ACCOUNT_ARCHIVE_DAYS", 30)) * 24 * time.Hour,
 		LoginMaxFailures: num("LOGIN_MAX_FAILURES", 5),
 		LoginWindow:      time.Duration(num("LOGIN_WINDOW_SEC", 900)) * time.Second,
 		IPPerMinute:      num("RATE_LIMIT_IP_PER_MIN", 30),

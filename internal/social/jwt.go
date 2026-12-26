@@ -155,9 +155,10 @@ func (s *Service) idToken(ctx context.Context, cfg Provider, token string) (Iden
 	if segment(parts[1], &claims) != nil {
 		return Identity{}, errToken
 	}
+	client := slices.IndexFunc(claims.Audience, func(a string) bool { return slices.Contains(cfg.ClientIDs, a) })
 	expires := time.Unix(int64(claims.Expires), 0)
 	if !slices.Contains(issuers[cfg.Provider].issuers, claims.Issuer) || claims.Subject == "" ||
-		!slices.ContainsFunc(claims.Audience, func(a string) bool { return slices.Contains(cfg.ClientIDs, a) }) ||
+		client < 0 ||
 		time.Now().After(expires.Add(clockSkew)) {
 		return Identity{}, errToken
 	}
@@ -165,5 +166,5 @@ func (s *Service) idToken(ctx context.Context, cfg Provider, token string) (Iden
 	if cfg.Provider != Facebook && claims.EmailVerified != true && claims.EmailVerified != "true" {
 		claims.Email = ""
 	}
-	return Identity{Subject: claims.Subject, Email: claims.Email, Name: claims.Name}, nil
+	return Identity{Subject: claims.Subject, Email: claims.Email, Name: claims.Name, ClientID: claims.Audience[client]}, nil
 }

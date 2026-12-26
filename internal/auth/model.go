@@ -35,9 +35,10 @@ var (
 	// ErrInvalidToken là token sai, hết hạn hoặc đã thu hồi.
 	ErrInvalidToken = fault.New(fault.Unauthorized, fault.CodeInvalidToken, "session is invalid or expired")
 
-	errIdentityInUse = fault.New(fault.Conflict, fault.CodeIdentityInUse, "this account is already linked to another player")
-	errAlreadyLinked = fault.New(fault.Conflict, fault.CodeProviderAlreadyLinked, "you already linked an account of this provider")
-	errLastMethod    = fault.New(fault.Conflict, fault.CodeLastLoginMethod, "you cannot remove your only sign-in method")
+	errIdentityInUse    = fault.New(fault.Conflict, fault.CodeIdentityInUse, "this account is already linked to another player")
+	errIdentityMismatch = fault.New(fault.Unauthorized, fault.CodeSocialTokenInvalid, "this sign-in does not belong to your account")
+	errAlreadyLinked    = fault.New(fault.Conflict, fault.CodeProviderAlreadyLinked, "you already linked an account of this provider")
+	errLastMethod       = fault.New(fault.Conflict, fault.CodeLastLoginMethod, "you cannot remove your only sign-in method")
 
 	errCredentials = fault.New(fault.Unauthorized, fault.CodeInvalidCredentials, "invalid username or password")
 	errRateLimited = fault.New(fault.TooMany, fault.CodeRateLimited, "too many attempts, try again later")

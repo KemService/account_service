@@ -3,6 +3,7 @@ package player
 import (
 	"context"
 	"encoding/json"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -11,13 +12,13 @@ import (
 	"github.com/KemService/account_service/internal/platform/postgres"
 )
 
-const columns = `id, username, display_name, email, created_at`
+const columns = `id, username, display_name, email, created_at, archived_at`
 
 type store struct{ db *postgres.DB }
 
 func scan(row pgx.Row) (Player, error) {
 	var p Player
-	err := row.Scan(&p.ID, &p.Username, &p.DisplayName, &p.Email, &p.CreatedAt)
+	err := row.Scan(&p.ID, &p.Username, &p.DisplayName, &p.Email, &p.CreatedAt, &p.ArchivedAt)
 	if postgres.NoRows(err) {
 		return p, fault.Missing("player")
 	}
@@ -54,18 +55,54 @@ func (s store) update(ctx context.Context, id string, p Profile) (Player, error)
 		id, p.DisplayName, p.Email))
 }
 
-func (s store) list(ctx context.Context, f Filter, page httpx.Page) ([]Player, int, error) {
+// lockActive trả thời điểm lưu trữ và giữ dòng đến hết transaction để không bị lưu trữ xen giữa.
+func (s store) lockActive(ctx context.Context, id string) (*time.Time, error) {
+	var at *time.Time
+	err := s.db.Q(ctx).QueryRow(ctx, `SELECT archived_at FROM players WHERE id=$1 FOR SHARE`, id).Scan(&at)
+	if postgres.NoRows(err) {
+		return nil, fault.Missing("player")
+	}
+	return at, err
+}
+
+// archive giữ mốc cũ nếu tài khoản đã được lưu trữ.
+func (s store) archive(ctx context.Context, id string) (Player, error) {
+	return scan(s.db.Q(ctx).QueryRow(ctx,
+		`UPDATE players SET archived_at=COALESCE(archived_at, now()) WHERE id=$1 RETURNING `+columns, id))
+}
+
+// restore cho biết có tài khoản lưu trữ nào được khôi phục không.
+func (s store) restore(ctx context.Context, id string) (bool, error) {
+	tag, err := s.db.Q(ctx).Exec(ctx, `UPDATE players SET archived_at=NULL WHERE id=$1 AND archived_at IS NOT NULL`, id)
+	return tag.RowsAffected() > 0, err
+}
+
+// purge xóa hẳn tài khoản đã lưu trữ ít nhất retention; bảng liên quan xóa theo khóa ngoại.
+func (s store) purge(ctx context.Context, id string, retention time.Duration) (bool, error) {
+	tag, err := s.db.Q(ctx).Exec(ctx,
+		`DELETE FROM players WHERE id=$1 AND archived_at <= now() - make_interval(secs => $2)`, id, retention.Seconds())
+	return tag.RowsAffected() > 0, err
+}
+
+func (s store) list(ctx context.Context, f Filter, retention time.Duration, page httpx.Page) ([]Player, int, error) {
 	const where = ` FROM players WHERE (username ILIKE $1 OR display_name ILIKE $1 OR email ILIKE $1)
 		AND ($2::timestamptz IS NULL OR created_at >= $2) AND ($3::timestamptz IS NULL OR created_at < $3)
 		AND ($4::uuid[] IS NULL OR id = ANY($4)) AND ($5::uuid[] IS NULL OR id <> ALL($5))
-		AND id::text ILIKE $6 AND (username ILIKE $7 OR display_name ILIKE $7) AND email ILIKE $8`
+		AND id::text ILIKE $6 AND (username ILIKE $7 OR display_name ILIKE $7) AND email ILIKE $8
+		AND ($9::boolean IS NULL OR (archived_at IS NOT NULL) = $9)
+		AND (NOT $10::boolean OR archived_at <= now() - make_interval(secs => $11))`
 	args := []any{postgres.Contains(f.Search), f.From, f.To, f.Only, f.Except,
-		postgres.Contains(f.ID), postgres.Contains(f.Name), postgres.Contains(f.Email)}
+		postgres.Contains(f.ID), postgres.Contains(f.Name), postgres.Contains(f.Email),
+		f.Archived, f.Deletable, retention.Seconds()}
+	order := `created_at DESC`
+	if f.Deletable || (f.Archived != nil && *f.Archived) {
+		order = `archived_at` // lưu trữ lâu nhất lên đầu
+	}
 	var total int
 	if err := s.db.Q(ctx).QueryRow(ctx, `SELECT count(*)`+where, args...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
-	rows, err := s.db.Q(ctx).Query(ctx, `SELECT `+columns+where+` ORDER BY created_at DESC, id LIMIT $9 OFFSET $10`,
+	rows, err := s.db.Q(ctx).Query(ctx, `SELECT `+columns+where+` ORDER BY `+order+`, id LIMIT $12 OFFSET $13`,
 		append(args, page.Size, page.Offset())...)
 	if err != nil {
 		return nil, 0, err

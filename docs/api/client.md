@@ -26,6 +26,7 @@ Route cần đăng nhập dùng header `Authorization: Bearer <access_token>`.
 | `DELETE /api/v1/auth/sessions` | | Đăng xuất mọi thiết bị khác |
 | `GET /api/v1/me` | | Hồ sơ |
 | `PATCH /api/v1/me` | `display_name`, `email` | Trường vắng mặt giữ nguyên, chuỗi rỗng là xóa |
+| `POST /api/v1/me/delete` | xem bên dưới | Yêu cầu xóa tài khoản |
 | `GET /api/v1/me/data/{game_code}` | | `data.user_data` của bạn trong game, `{}` nếu chưa có |
 | `PUT /api/v1/me/data/{game_code}` | `user_data` | Ghi đè toàn bộ, chưa có thì tạo mới |
 
@@ -54,6 +55,30 @@ Liên kết và hủy liên kết:
 - Mỗi người một tài khoản cho mỗi provider; không hủy được cách đăng nhập cuối cùng.
 - Tài khoản chỉ đăng nhập mạng xã hội đặt mật khẩu lần đầu bằng `POST /api/v1/auth/password` với `current_password` rỗng.
 
+## Xóa tài khoản
+
+`POST /api/v1/me/delete` khóa tài khoản ngay và đăng xuất mọi thiết bị. Dữ liệu được giữ một thời gian để người chơi liên hệ hỗ trợ khôi phục, sau đó admin xóa hẳn. Game nên hiển thị `deletable_at` cho người chơi biết.
+
+| Trường | Khi nào gửi |
+|---|---|
+| `current_password` | Tài khoản có mật khẩu (`has_password` ở `GET /api/v1/auth/identities`) |
+| `provider`, `token` | Tài khoản không có mật khẩu: đăng nhập lại bằng SDK rồi gửi token mới |
+| `authorization_code` | Tùy chọn, để thu hồi quyền của app trên Apple ID; gửi kèm `provider` là `apple` và `token` |
+
+```json
+{"archived_at":"2026-01-01T00:00:00Z","deletable_at":"2026-01-31T00:00:00Z","apple_revoked":true}
+```
+
+- Người chơi đã liên kết Apple: cho đăng nhập lại bằng Sign in with Apple ngay trước khi xóa để có `authorization_code` mới. Mã chỉ dùng một lần, sống 5 phút. Chỉ hỗ trợ mã lấy từ app iOS, không hỗ trợ mã lấy qua web có `redirect_uri`.
+- Mã sai trả `SOCIAL_TOKEN_INVALID`, Apple đang lỗi trả `SERVICE_UNAVAILABLE`; cả hai trường hợp tài khoản chưa bị khóa. Có thể gọi lại không kèm mã.
+- `apple_revoked` là `false` khi không gửi mã hoặc máy chủ chưa cấu hình private key: hướng dẫn người chơi tự gỡ app trong cài đặt Apple ID.
+- Người đang bị ban vẫn xóa được. Đăng nhập vào tài khoản đã khóa trả `ACCOUNT_ARCHIVED`.
+
+Hai route dành cho Facebook, game không gọi:
+
+- `POST /api/v1/auth/facebook/data-deletion`: nhận form `signed_request`. Khi thành công trả `{"url":"...","confirmation_code":"..."}` không có khung chung, theo quy định của Facebook.
+- `GET /data-deletion/{code}`: trang HTML cho biết trạng thái yêu cầu.
+
 ## Mã lỗi
 
 | HTTP | `error_code` | Ý nghĩa |
@@ -71,5 +96,6 @@ Liên kết và hủy liên kết:
 | 403 | `GAME_DISABLED` | Game đang tắt |
 | 404 | `NOT_FOUND` | Không có game với `game_code` này |
 | 403 | `USER_BANNED` | Bị ban. `data` là `{"reason":"...","expires_at":null}`; `null` là vĩnh viễn |
+| 403 | `ACCOUNT_ARCHIVED` | Tài khoản đã yêu cầu xóa. `data` là `{"archived_at":"...","deletable_at":"..."}`: liên hệ hỗ trợ để khôi phục |
 | 409 | `USERNAME_TAKEN`, `EMAIL_TAKEN` | |
 | 429 | `RATE_LIMITED` | Thử quá nhiều lần |

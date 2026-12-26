@@ -41,7 +41,7 @@ type Handlers struct {
 func Build(ctx context.Context, cfg *config.Config, db *postgres.DB) (Handlers, error) {
 	limiter := ratelimit.New()
 	auditLog := audit.NewService(db)
-	players := player.NewService(db)
+	players := player.NewService(db, cfg.ArchiveRetention)
 	games := game.NewService(db)
 	bans := ban.NewService(db)
 	keys := servicekey.NewService(db)
@@ -49,6 +49,7 @@ func Build(ctx context.Context, cfg *config.Config, db *postgres.DB) (Handlers, 
 	sessions, err := auth.NewService(db, players, bans, identities, limiter, auth.Options{
 		AccessTTL: cfg.AccessTTL, RefreshTTL: cfg.RefreshTTL,
 		MaxFailures: cfg.LoginMaxFailures, Window: cfg.LoginWindow, IPPerMinute: cfg.IPPerMinute,
+		PublicURL: cfg.PublicAPIURL,
 	})
 	if err != nil {
 		return Handlers{}, err
@@ -70,7 +71,7 @@ func Build(ctx context.Context, cfg *config.Config, db *postgres.DB) (Handlers, 
 
 	api := http.NewServeMux()
 	admins.Register(api)
-	players.RegisterAdmin(api, admins, bans)
+	players.RegisterAdmin(api, admins, auditLog, bans)
 	sessions.RegisterAdmin(api, admins, auditLog)
 	games.RegisterAdmin(api, admins, auditLog)
 	bans.RegisterAdmin(api, admins, auditLog, players)

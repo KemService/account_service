@@ -90,6 +90,7 @@ func (s *Service) RegisterPublic(mux *http.ServeMux) {
 	})
 
 	s.registerSocial(mux)
+	s.registerDeletion(mux)
 
 	// Người bị ban vẫn đăng xuất được nên dùng session thay vì Guard.
 	mux.HandleFunc("POST /api/v1/auth/logout", s.session(func(w http.ResponseWriter, r *http.Request) {

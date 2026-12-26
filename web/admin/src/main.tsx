@@ -1,7 +1,7 @@
 import { StrictMode, useCallback, useEffect, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
-  Ban, Boxes, Clock, Database, Gamepad2, KeyRound, KeySquare, Link, LogIn, LogOut, MonitorSmartphone, RefreshCw, ScrollText, Settings, ShieldCheck,
+  Archive, Ban, Boxes, Clock, Database, Gamepad2, KeyRound, KeySquare, Link, LogIn, LogOut, MonitorSmartphone, RefreshCw, ScrollText, Settings, ShieldCheck,
   UserCog, UserRound, Users, type LucideIcon,
 } from 'lucide-react'
 import { api, type Admin } from './api'
@@ -10,6 +10,7 @@ import { Loading } from './components/ui'
 import { MySessions, Password, Profile } from './pages/Account'
 import { Admins } from './pages/Admins'
 import { ApiUrls } from './pages/ApiUrls'
+import { ArchivedAccounts } from './pages/ArchivedAccounts'
 import { Audit } from './pages/Audit'
 import { AuthPage } from './pages/Auth'
 import { Bans } from './pages/Bans'
@@ -71,6 +72,7 @@ function App() {
     {
       label: 'Management', icon: Boxes, items: [
         { id: 'players', label: 'Players', icon: Users, view: <Players canWrite={user.can_write} /> },
+        { id: 'archived', label: 'Archived accounts', icon: Archive, view: <ArchivedAccounts canWrite={user.can_write} /> },
         { id: 'bans', label: 'Bans', icon: Ban, view: <Bans canWrite={user.can_write} /> },
         { id: 'game-data', label: 'Game data', icon: Database, view: <GameDataPage canWrite={user.can_write} /> },
         { id: 'games', label: 'Games', icon: Gamepad2, view: <Games canWrite={user.can_write} /> },

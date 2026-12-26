@@ -12,7 +12,8 @@ export function Players({ canWrite }: { canWrite: boolean }) {
         <PlayerFilters filters={list.filters} />
       </PageHeader>
       <PlayerTable {...list} onOpen={(p) => setSelected(p.id)} />
-      {selected && <PlayerDrawer id={selected} canWrite={canWrite} onClose={() => setSelected('')} />}
+      {selected && <PlayerDrawer id={selected} canWrite={canWrite}
+        onChanged={list.players.reload} onClose={() => setSelected('')} />}
     </>
   )
 }

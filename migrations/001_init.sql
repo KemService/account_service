@@ -4,10 +4,21 @@ CREATE TABLE players (
     display_name text NOT NULL DEFAULT '',
     email        text NOT NULL DEFAULT '',
     created_at   timestamptz NOT NULL DEFAULT now(),
+    -- Thời điểm bị lưu trữ do người chơi yêu cầu xóa; NULL là đang hoạt động.
+    archived_at  timestamptz,
     CONSTRAINT players_username_format CHECK (username ~ '^[a-z0-9_.]{3,32}$')
 );
 CREATE UNIQUE INDEX players_username_uq ON players (username);
 CREATE UNIQUE INDEX players_email_uq ON players (lower(email)) WHERE email <> '';
+CREATE INDEX players_archived_idx ON players (archived_at) WHERE archived_at IS NOT NULL;
+
+-- Yêu cầu xóa dữ liệu từ Facebook. player_id NULL là đã xử lý xong.
+CREATE TABLE data_deletions (
+    code       text PRIMARY KEY,
+    player_id  uuid REFERENCES players (id) ON DELETE SET NULL,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX data_deletions_player_idx ON data_deletions (player_id);
 
 -- Mỗi cách đăng nhập một dòng. Với provider 'password', subject là id người chơi.
 CREATE TABLE player_credentials (
@@ -19,12 +30,15 @@ CREATE TABLE player_credentials (
     UNIQUE (provider, subject)
 );
 
--- Cấu hình đăng nhập mạng xã hội; secret_enc là App Secret đã mã hóa, không lưu bản rõ.
+-- Cấu hình đăng nhập mạng xã hội; secret_enc là secret đã mã hóa, không lưu bản rõ:
+-- App Secret của Facebook, hoặc private key .p8 của Apple (dùng cùng team_id và key_id).
 CREATE TABLE social_providers (
     provider   text PRIMARY KEY CHECK (provider IN ('google', 'facebook', 'apple')),
     enabled    boolean NOT NULL DEFAULT false,
     client_ids text[] NOT NULL DEFAULT '{}',
     secret_enc text NOT NULL DEFAULT '',
+    team_id    text NOT NULL DEFAULT '',
+    key_id     text NOT NULL DEFAULT '',
     updated_at timestamptz NOT NULL DEFAULT now()
 );
 

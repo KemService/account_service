@@ -4,15 +4,25 @@
 
 Biến môi trường được liệt kê trong [`.env.example`](../.env.example). Khi chạy ngoài Docker còn có `DATABASE_URL`, `PUBLIC_ADDR`, `ADMIN_ADDR`, `INTERNAL_ADDR`, `ADMIN_WEB_DIR`, `DB_MIGRATE_ON_START`.
 
-`PUBLIC_API_URL` và `INTERNAL_API_URL` là địa chỉ gốc hiển thị ở trang **API URLs** (mọi admin đã duyệt đều xem được). Đặt khi dùng tên miền, reverse proxy hoặc khi dịch vụ gọi từ máy khác; hai biến này không đổi cổng nghe. Chạy ngoài Docker mà không đặt thì mặc định là `http://localhost:8090` và `http://localhost:8092`.
+`PUBLIC_API_URL` và `INTERNAL_API_URL` là địa chỉ gốc hiển thị ở trang **API URLs** (mọi admin đã duyệt đều xem được); `PUBLIC_API_URL` còn dùng cho URL trạng thái xóa dữ liệu gửi Facebook. Đặt khi dùng tên miền, reverse proxy hoặc khi dịch vụ gọi từ máy khác; hai biến này không đổi cổng nghe. Chạy ngoài Docker mà không đặt thì mặc định là `http://localhost:8090` và `http://localhost:8092`.
 
 ## Tài khoản Admin
 
-- Với người chơi, admin chỉ xem hồ sơ và game data; quyền ghi dùng để ban/gỡ ban, đăng xuất phiên và quản lý game.
+- Với người chơi, admin chỉ xem hồ sơ và game data; quyền ghi dùng để ban/gỡ ban, đăng xuất phiên, khôi phục hoặc xóa hẳn tài khoản lưu trữ, và quản lý game.
 - Root được tạo lần đầu từ `ADMIN_INIT_*`; đổi mật khẩu trong **My account**.
 - Admin mới tự đăng ký, ở trạng thái `pending` cho đến khi root duyệt. Từ chối là xóa.
 - Tài khoản đã duyệt có quyền đọc; root bật thêm quyền ghi, hoặc khóa tài khoản.
 - **Can manage service keys and social login** là quyền riêng, chỉ root cấp. Quyền ghi không bao gồm nó; không có quyền này thì không thấy trang Service keys và Social login.
+
+## Xóa tài khoản người chơi
+
+Người chơi yêu cầu xóa trong game thì tài khoản bị **lưu trữ**: không đăng nhập được, còn nguyên dữ liệu, username và email. Thời điểm lưu trữ nằm ở cột `players.archived_at`.
+
+- **Khôi phục**: người chơi liên hệ hỗ trợ; sau khi xác minh đúng chủ tài khoản, mở người chơi trong **Management → Archived accounts** và chọn **Restore**.
+- **Xóa hẳn**: ở trang **Archived accounts**, bật **Ready to delete only** (lâu nhất ở đầu), mở từng người chơi và chọn **Delete permanently**. Chỉ xóa được sau `ACCOUNT_ARCHIVE_DAYS` ngày (mặc định 30).
+- Không có tác vụ tự xóa. App Store yêu cầu xóa thật chứ không chỉ khóa, nên cần kiểm tra danh sách này định kỳ.
+- Xóa hẳn mất cả lệnh ban: người bị ban đăng ký lại được bằng cùng tài khoản mạng xã hội.
+- Nhật ký thao tác vẫn giữ id người chơi. Dữ liệu theo `user_id` ở Matchmaking hoặc dịch vụ khác không tự xóa theo.
 
 ## Đăng nhập mạng xã hội
 
@@ -21,14 +31,41 @@ Bật ở **Administration → Social login** (cần quyền **Can manage servic
 | Provider | Cần nhập |
 |---|---|
 | Google | OAuth client ID của từng nền tảng (Android, iOS, web) |
-| Apple | Bundle ID của app, Services ID nếu đăng nhập trên web |
+| Apple | Bundle ID của app, Services ID nếu đăng nhập trên web; Team ID, Key ID và private key (`.p8`) để thu hồi token khi xóa tài khoản |
 | Facebook | Một App ID; App Secret nếu nhận access token |
 
-App Secret được mã hóa bằng `SECRETS_ENCRYPTION_KEY` trước khi lưu. Đặt biến này rồi khởi động lại mới lưu được secret. Đổi hoặc mất khóa thì nhập lại secret.
+**Data deletion URL của Facebook**: lưu App Secret, rồi chép URL ở thẻ Facebook vào mục Data Deletion Request URL của app. URL phải là HTTPS công khai nên cần đặt `PUBLIC_API_URL`. Khi Facebook gửi yêu cầu: còn cách đăng nhập khác thì chỉ gỡ liên kết Facebook (tên và email trong hồ sơ giữ nguyên); chỉ có Facebook hoặc đang bị ban toàn cục thì lưu trữ tài khoản.
+
+App Secret và private key của Apple được mã hóa bằng `SECRETS_ENCRYPTION_KEY` trước khi lưu. Đặt biến này rồi khởi động lại mới lưu được secret. Đổi hoặc mất khóa thì nhập lại secret.
 
 Máy chủ cần gọi ra được `googleapis.com`, `appleid.apple.com`, `facebook.com` và `graph.facebook.com`.
 
-Database: schema nằm trong `migrations/001_init.sql`. Database tạo trước khi có bảng `social_providers` không tự thêm bảng này; chạy câu `CREATE TABLE social_providers` trong file đó một lần.
+## Nâng cấp database cũ
+
+Schema nằm trong `migrations/001_init.sql` và chỉ chạy trên database trống. Database tạo trước khi có tính năng xóa tài khoản cần chạy một lần, trước khi khởi động bản mới:
+
+```sql
+BEGIN;
+CREATE TABLE IF NOT EXISTS social_providers (
+    provider   text PRIMARY KEY CHECK (provider IN ('google', 'facebook', 'apple')),
+    enabled    boolean NOT NULL DEFAULT false,
+    client_ids text[] NOT NULL DEFAULT '{}',
+    secret_enc text NOT NULL DEFAULT '',
+    updated_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE social_providers
+    ADD COLUMN IF NOT EXISTS team_id text NOT NULL DEFAULT '',
+    ADD COLUMN IF NOT EXISTS key_id  text NOT NULL DEFAULT '';
+ALTER TABLE players ADD COLUMN IF NOT EXISTS archived_at timestamptz;
+CREATE INDEX IF NOT EXISTS players_archived_idx ON players (archived_at) WHERE archived_at IS NOT NULL;
+CREATE TABLE IF NOT EXISTS data_deletions (
+    code       text PRIMARY KEY,
+    player_id  uuid REFERENCES players (id) ON DELETE SET NULL,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS data_deletions_player_idx ON data_deletions (player_id);
+COMMIT;
+```
 
 ## Service keys
 
@@ -41,7 +78,6 @@ Database: schema nằm trong `migrations/001_init.sql`. Database tạo trước 
 - Chạy **một instance**: bộ đếm giới hạn tần suất nằm trong bộ nhớ.
 - Chưa có khôi phục mật khẩu cho người chơi; admin không đặt lại được.
 - Đăng nhập mạng xã hội không dùng nonce: token bị lộ dùng lại được đến khi hết hạn.
-- Chưa có xóa tài khoản và thu hồi token Apple (App Store yêu cầu khi phát hành iOS), chưa có data deletion URL cho Facebook.
 - `user_data` do client của người chơi ghi và dịch vụ không kiểm tra nội dung: đừng tin nó để xếp trận, tính thưởng hay tiền trong game.
 - Đặt reverse proxy HTTPS trước cổng `8090` khi ra Internet.
 

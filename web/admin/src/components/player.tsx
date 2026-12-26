@@ -1,25 +1,30 @@
 // Phần người chơi dùng chung cho trang Players, Bans và Game Data.
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Hash, LogOut, Mail, MonitorSmartphone, UserRound, UserSearch, X } from 'lucide-react'
+import { Archive, Hash, LogOut, Mail, MonitorSmartphone, Trash2, Undo2, UserRound, UserSearch, X } from 'lucide-react'
 import { api, time, type Identities, type List, type Player, type Session } from '../api'
 import { DateRange, FilterButtons, SelectFilter, TextFilter, useFilters } from './filters'
 import { SessionList } from './SessionList'
-import { Badge, Drawer, Identity, Modal, Row, Table, Tabs, useAction, useLoad } from './ui'
+import { Badge, Drawer, Field, Form, Identity, Modal, Notice, Row, Table, Tabs, useAction, useLoad } from './ui'
 import { InfiniteFooter, useInfinite } from './useInfinite'
 
-const status = (p: Player) => (p.banned ? <Badge tone="bad">Banned</Badge> : <Badge tone="ok">Active</Badge>)
+const status = (p: Player) => (
+  <>
+    {p.archived_at && <Badge tone="warn" icon={Archive}>Archived</Badge>}
+    {p.banned ? <Badge tone="bad">Banned</Badge> : !p.archived_at && <Badge tone="ok">Active</Badge>}
+  </>
+)
 
-// usePlayerList giữ bộ lọc và danh sách người chơi.
-export function usePlayerList() {
+// usePlayerList giữ bộ lọc và danh sách người chơi; status cố định trạng thái cho cả danh sách.
+export function usePlayerList(status = '') {
   const filters = useFilters()
-  const players = useInfinite<Player>(`/players?${filters.query}`)
+  const players = useInfinite<Player>(`/players?${status && `status=${status}&`}${filters.query}`)
   return { filters, players }
 }
 
 type PlayerList = ReturnType<typeof usePlayerList>
 
-export function PlayerFilters({ filters }: Pick<PlayerList, 'filters'>) {
+export function PlayerFilters({ filters, fixedStatus }: Pick<PlayerList, 'filters'> & { fixedStatus?: boolean }) {
   return (
     <FilterButtons filters={filters}>
       {(draft) => (
@@ -27,7 +32,10 @@ export function PlayerFilters({ filters }: Pick<PlayerList, 'filters'>) {
           <TextFilter draft={draft} name="id" label="ID" icon={Hash} />
           <TextFilter draft={draft} name="name" label="Name" icon={UserRound} placeholder="Username or name" />
           <TextFilter draft={draft} name="email" label="Email" icon={Mail} />
-          <SelectFilter draft={draft} name="status" label="Status" options={[['active', 'Active'], ['banned', 'Banned']]} />
+          {!fixedStatus && (
+            <SelectFilter draft={draft} name="status" label="Status" options={[
+              ['active', 'Active'], ['banned', 'Banned'], ['archived', 'Archived'], ['deletable', 'Ready to delete']]} />
+          )}
           <DateRange draft={draft} label="Joined" />
         </>
       )}
@@ -44,7 +52,10 @@ export function PlayerTable({ filters, players, onOpen }: PlayerList & { onOpen:
             <td><Identity name={p.username} sub={p.display_name} /></td>
             <td>{p.email || '—'}</td>
             <td>{time(p.created_at)}</td>
-            <td>{status(p)}</td>
+            <td>
+              <span className="row">{status(p)}</span>
+              {p.archived_at && <div className="muted">Archived {time(p.archived_at)}</div>}
+            </td>
           </Row>
         ))}
       </Table>
@@ -54,8 +65,11 @@ export function PlayerTable({ filters, players, onOpen }: PlayerList & { onOpen:
 }
 
 // Cửa sổ thông tin một người chơi; tải lại theo id nên mở được từ mọi trang.
-export function PlayerDrawer({ id, canWrite, onClose }: { id: string; canWrite: boolean; onClose: () => void }) {
+export function PlayerDrawer({ id, canWrite, onChanged, onClose }: {
+  id: string; canWrite: boolean; onChanged?: () => void; onClose: () => void
+}) {
   const found = usePlayer(id)
+  const changed = () => { found.reload(); onChanged?.() }
   const player = found.data
   // Portal ra body để nút bên trong không gửi form của trang đang mở.
   return createPortal(
@@ -69,13 +83,18 @@ export function PlayerDrawer({ id, canWrite, onClose }: { id: string; canWrite: 
         <Tabs tabs={[
           {
             label: 'Profile', icon: UserRound, view: (
+              <>
               <dl className="facts">
                 <dt>ID</dt><dd>{player.id}</dd>
                 <dt>Name</dt><dd>{player.display_name || '—'}</dd>
                 <dt>Email</dt><dd>{player.email || '—'}</dd>
                 <dt>Joined</dt><dd>{time(player.created_at)}</dd>
                 <dt>Sign-in</dt><dd><SignInMethods id={player.id} /></dd>
+                {player.archived_at && <><dt>Archived on</dt><dd>{time(player.archived_at)}</dd></>}
+                {player.deletable_at && <><dt>Can be deleted from</dt><dd>{time(player.deletable_at)}</dd></>}
               </dl>
+              {canWrite && player.archived_at && <ArchivedActions player={player} onChanged={changed} />}
+              </>
             ),
           },
           { label: 'Sessions', icon: MonitorSmartphone, view: <Sessions id={player.id} canWrite={canWrite} /> },
@@ -83,6 +102,44 @@ export function PlayerDrawer({ id, canWrite, onClose }: { id: string; canWrite: 
       )}
     </Drawer>,
     document.body,
+  )
+}
+
+// Khôi phục hoặc xóa hẳn tài khoản lưu trữ; server quyết định khi nào được xóa.
+function ArchivedActions({ player, onChanged }: { player: Player; onChanged: () => void }) {
+  const [deleting, setDeleting] = useState(false)
+  const restore = useAction()
+  return (
+    <div className="danger-zone">
+      <p className="muted">The player asked to delete this account. Restore it if they contact support to keep it.</p>
+      {restore.status}
+      <div className="row">
+        <button type="button" className="button" disabled={restore.busy}
+          onClick={() => void restore.run(() => api('POST', `/players/${player.id}/restore`).then(onChanged))}>
+          <Undo2 size={16} />Restore
+        </button>
+        <button type="button" className="button danger" disabled={!player.deletable} onClick={() => setDeleting(true)}>
+          <Trash2 size={16} />Delete permanently
+        </button>
+      </div>
+      {deleting && createPortal(
+        <Modal title={<strong>Delete {player.username} permanently</strong>} onClose={() => setDeleting(false)}>
+          <p>The profile, sign-in methods, bans and game data will be deleted. This cannot be undone.</p>
+          {player.banned && (
+            <Notice tone="bad">This player is banned. Deleting the account also deletes the ban, so they can sign up again.</Notice>
+          )}
+          <Form submit="Delete permanently" icon={Trash2} onSubmit={async (d) => {
+            if (d.get('username') !== player.username) throw new Error('The username does not match')
+            await api('DELETE', `/players/${player.id}`)
+            setDeleting(false)
+            onChanged()
+          }}>
+            <Field label={`Type ${player.username} to confirm`} name="username" required autoComplete="off" />
+          </Form>
+        </Modal>,
+        document.body,
+      )}
+    </div>
   )
 }
 

@@ -19,6 +19,8 @@ type Players interface {
 	Create(ctx context.Context, username, displayName, email string) (player.Player, error)
 	Get(ctx context.Context, id string) (player.Player, error)
 	FindByUsername(ctx context.Context, username string) (player.Player, error)
+	LockActive(ctx context.Context, id string) error
+	Archive(ctx context.Context, id string) (player.Archived, error)
 }
 
 // Bans trả lỗi USER_BANNED nếu người chơi đang bị ban toàn cục.
@@ -26,9 +28,11 @@ type Bans interface {
 	CheckAccount(ctx context.Context, playerID string) error
 }
 
-// Social xác minh token của Google, Facebook, Apple.
+// Social xác minh token và yêu cầu xóa dữ liệu của Google, Facebook, Apple.
 type Social interface {
 	Verify(ctx context.Context, provider, token string) (social.Identity, error)
+	RevokeApple(ctx context.Context, identity social.Identity, code string) (bool, error)
+	FacebookDeletion(ctx context.Context, signedRequest string) (string, error)
 }
 
 // Options là cấu hình phiên và giới hạn thử.
@@ -38,6 +42,8 @@ type Options struct {
 	MaxFailures int
 	Window      time.Duration
 	IPPerMinute int
+	// PublicURL là địa chỉ gốc bên ngoài, dùng cho URL trạng thái xóa dữ liệu.
+	PublicURL string
 }
 
 // Service là nghiệp vụ đăng nhập người chơi.
@@ -87,12 +93,22 @@ func (s *Service) issue(ctx context.Context, playerID string) (Tokens, newSessio
 		}, nil
 }
 
+// open tạo phiên mới; mọi cách đăng nhập đều qua đây nên tài khoản lưu trữ bị chặn tại một chỗ.
 func (s *Service) open(ctx context.Context, playerID string) (Tokens, error) {
 	tokens, session, err := s.issue(ctx, playerID)
 	if err != nil {
 		return Tokens{}, err
 	}
-	return tokens, s.store.createSession(ctx, session)
+	err = s.db.InTx(ctx, func(ctx context.Context) error {
+		if err := s.players.LockActive(ctx, playerID); err != nil {
+			return err
+		}
+		return s.store.createSession(ctx, session)
+	})
+	if err != nil {
+		return Tokens{}, err
+	}
+	return tokens, nil
 }
 
 // Register tạo tài khoản và đăng nhập luôn.

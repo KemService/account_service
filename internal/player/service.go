@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/KemService/account_service/internal/platform/fault"
 	"github.com/KemService/account_service/internal/platform/httpx"
@@ -17,10 +18,16 @@ import (
 var usernamePattern = regexp.MustCompile(`^[a-z0-9_.]{3,32}$`)
 
 // Service là nghiệp vụ hồ sơ người chơi.
-type Service struct{ store store }
+type Service struct {
+	store store
+	// retention là thời gian lưu trữ tối thiểu trước khi xóa hẳn.
+	retention time.Duration
+}
 
 // NewService tạo Service.
-func NewService(db *postgres.DB) *Service { return &Service{store: store{db}} }
+func NewService(db *postgres.DB, retention time.Duration) *Service {
+	return &Service{store: store{db}, retention: retention}
+}
 
 // NormalizeUsername đưa username về dạng lưu trữ.
 func NormalizeUsername(v string) string { return strings.ToLower(strings.TrimSpace(v)) }
@@ -68,10 +75,58 @@ func (s *Service) UpdateProfile(ctx context.Context, id string, p Profile) (Play
 	return s.store.update(ctx, id, p)
 }
 
+func (s *Service) archived(at time.Time) Archived {
+	return Archived{ArchivedAt: at, DeletableAt: at.Add(s.retention)}
+}
+
+// LockActive trả lỗi ACCOUNT_ARCHIVED nếu tài khoản đã lưu trữ.
+// Gọi trong transaction để tài khoản không bị lưu trữ trước khi transaction xong.
+func (s *Service) LockActive(ctx context.Context, id string) error {
+	at, err := s.store.lockActive(ctx, id)
+	if err != nil || at == nil {
+		return err
+	}
+	return &fault.Error{Kind: fault.Forbidden, Code: fault.CodeAccountArchived,
+		Message: "this account is scheduled for deletion, contact support to restore it", Data: s.archived(*at)}
+}
+
+// Archive khóa tài khoản theo yêu cầu xóa; gọi lại không đổi mốc thời gian.
+func (s *Service) Archive(ctx context.Context, id string) (Archived, error) {
+	p, err := s.store.archive(ctx, id)
+	if err != nil {
+		return Archived{}, err
+	}
+	return s.archived(*p.ArchivedAt), nil
+}
+
+// Restore mở lại tài khoản lưu trữ.
+func (s *Service) Restore(ctx context.Context, id string) error {
+	ok, err := s.store.restore(ctx, id)
+	return s.changed(ctx, id, ok, err, "this account is not archived")
+}
+
+// Purge xóa hẳn tài khoản đã lưu trữ đủ lâu.
+func (s *Service) Purge(ctx context.Context, id string) error {
+	ok, err := s.store.purge(ctx, id, s.retention)
+	return s.changed(ctx, id, ok, err,
+		fmt.Sprintf("only accounts archived for at least %d days can be deleted", int(s.retention.Hours()/24)))
+}
+
+// changed phân biệt người chơi không tồn tại với sai trạng thái khi không có dòng nào đổi.
+func (s *Service) changed(ctx context.Context, id string, ok bool, err error, message string) error {
+	if err != nil || ok {
+		return err
+	}
+	if _, err := s.store.byID(ctx, id); err != nil {
+		return err
+	}
+	return fault.New(fault.Conflict, fault.CodeInvalidStatusTransition, message)
+}
+
 // List trả người chơi khớp bộ lọc, mới nhất trước.
 func (s *Service) List(ctx context.Context, f Filter, page httpx.Page) ([]Player, int, error) {
 	f.Search = strings.TrimSpace(f.Search)
-	return s.store.list(ctx, f, page)
+	return s.store.list(ctx, f, s.retention, page)
 }
 
 // GameData trả user_data của mọi game đã có dữ liệu.

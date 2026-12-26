@@ -13,6 +13,14 @@ type Player struct {
 	DisplayName string    `json:"display_name"`
 	Email       string    `json:"email"`
 	CreatedAt   time.Time `json:"created_at"`
+	// ArchivedAt là lúc bị lưu trữ do người chơi yêu cầu xóa; nil là đang hoạt động.
+	ArchivedAt *time.Time `json:"-"`
+}
+
+// Archived là mốc thời gian của tài khoản lưu trữ. DeletableAt là lúc admin bắt đầu được xóa hẳn.
+type Archived struct {
+	ArchivedAt  time.Time `json:"archived_at"`
+	DeletableAt time.Time `json:"deletable_at"`
 }
 
 // Filter lọc danh sách người chơi ở trang Admin; trường nil là không lọc.
@@ -24,6 +32,9 @@ type Filter struct {
 	From, To *time.Time // ngày tạo trong khoảng [From, To)
 	Only     []string   // chỉ lấy các id này; rỗng (khác nil) là không lấy ai
 	Except   []string   // bỏ các id này
+	Archived *bool      // chỉ tài khoản lưu trữ, hoặc chỉ tài khoản đang hoạt động
+	// Deletable chỉ lấy tài khoản lưu trữ đủ lâu để xóa hẳn.
+	Deletable bool
 }
 
 // Profile là phần người chơi tự sửa; trường nil giữ nguyên.

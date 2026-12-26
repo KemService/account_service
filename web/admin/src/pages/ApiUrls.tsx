@@ -1,5 +1,5 @@
 import { Copy, Link, Server, Users } from 'lucide-react'
-import { api } from '../api'
+import { apiUrls } from '../api'
 import { Badge, PageHeader, Table, useAction, useLoad } from '../components/ui'
 
 type Endpoint = [method: string, path: string, auth: string, description: string]
@@ -23,8 +23,11 @@ const userApi: Endpoint[] = [
   ['DELETE', '/api/v1/auth/sessions', player, 'Sign out all other devices'],
   ['GET', '/api/v1/me', player, 'Get profile'],
   ['PATCH', '/api/v1/me', player, 'Update profile'],
+  ['POST', '/api/v1/me/delete', player, 'Request account deletion'],
   ['GET', '/api/v1/me/data/{game_code}', player, 'Get your game data'],
   ['PUT', '/api/v1/me/data/{game_code}', player, 'Replace your game data'],
+  ['POST', '/api/v1/auth/facebook/data-deletion', 'signed_request', 'Facebook data deletion callback'],
+  ['GET', '/data-deletion/{code}', none, 'Data deletion status page'],
   ['GET', '/healthz', none, 'Health check'],
 ]
 
@@ -34,7 +37,7 @@ const serviceApi: Endpoint[] = [
 ]
 
 export function ApiUrls() {
-  const urls = useLoad(() => api<{ public_url: string; internal_url: string }>('GET', '/api-urls'), [])
+  const urls = useLoad(apiUrls, [])
   const copy = useAction()
 
   const section = (title: string, Icon: typeof Users, base: string, endpoints: Endpoint[]) => (

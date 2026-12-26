@@ -15,6 +15,7 @@ const (
 	CodeInvalidToken            = "INVALID_TOKEN"
 	CodeUserBanned              = "USER_BANNED"
 	CodeAccountDisabled         = "ACCOUNT_DISABLED"
+	CodeAccountArchived         = "ACCOUNT_ARCHIVED"
 	CodePendingApproval         = "PENDING_APPROVAL"
 	CodeCSRFHeaderMissing       = "CSRF_HEADER_MISSING"
 	CodeInvalidStatusTransition = "INVALID_STATUS_TRANSITION"

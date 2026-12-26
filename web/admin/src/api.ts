@@ -30,6 +30,7 @@ export type Admin = {
 }
 export type Player = {
   id: string; username: string; display_name: string; email: string; created_at: string; banned: boolean
+  archived_at: string | null; deletable_at: string | null; deletable: boolean
 }
 export type Game = { id: string; code: string; name: string; active: boolean; max_user_data_kb: number }
 export type Ban = {
@@ -39,7 +40,7 @@ export type Ban = {
 export type ServiceKey = { id: string; name: string; description: string; active: boolean; created_at: string }
 export type SocialProvider = {
   provider: 'google' | 'facebook' | 'apple'; enabled: boolean; client_ids: string[]
-  has_secret: boolean; updated_at: string | null
+  has_secret: boolean; team_id: string; key_id: string; updated_at: string | null
 }
 export type Identities = { has_password: boolean; providers: string[] }
 export type Session = {
@@ -57,6 +58,8 @@ export type List<T> = { items: T[]; total: number; page: number; page_size: numb
 
 export const time = (v: string | null) => (v ? new Date(v).toLocaleString('en-GB') : '—')
 
+
+export const apiUrls = () => api<{ public_url: string; internal_url: string }>('GET', '/api-urls')
 
 // allGames gom mọi trang game cho ô chọn phạm vi ban và tra tên game.
 export async function allGames() {
