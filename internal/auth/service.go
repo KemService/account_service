@@ -24,6 +24,8 @@ type Players interface {
 	FindByUsername(ctx context.Context, username string) (player.Player, error)
 	LockActive(ctx context.Context, id string) error
 	Archive(ctx context.Context, id string) (player.Archived, error)
+	MarkEmailVerified(ctx context.Context, id, email string) (bool, error)
+	FindByVerifiedEmail(ctx context.Context, email string) (player.Player, error)
 }
 
 // Bans trả lỗi USER_BANNED nếu người chơi đang bị ban toàn cục.
@@ -61,6 +63,7 @@ type Service struct {
 	players  Players
 	bans     Bans
 	social   Social
+	mailer   Mailer
 	settings Settings
 	limiter  *ratelimit.Limiter
 	opts     Options
@@ -69,12 +72,12 @@ type Service struct {
 }
 
 // NewService tạo Service.
-func NewService(db *postgres.DB, players Players, bans Bans, identities Social, settings Settings, limiter *ratelimit.Limiter, opts Options) (*Service, error) {
+func NewService(db *postgres.DB, players Players, bans Bans, identities Social, mailer Mailer, settings Settings, limiter *ratelimit.Limiter, opts Options) (*Service, error) {
 	dummy, err := security.HashPassword("dummy-password-for-timing")
 	if err != nil {
 		return nil, err
 	}
-	return &Service{db: db, store: store{db}, players: players, bans: bans, social: identities, settings: settings, limiter: limiter, opts: opts, dummyHash: dummy}, nil
+	return &Service{db: db, store: store{db}, players: players, bans: bans, social: identities, mailer: mailer, settings: settings, limiter: limiter, opts: opts, dummyHash: dummy}, nil
 }
 
 func (s *Service) limitIP(ctx context.Context) error {
@@ -262,6 +265,9 @@ func (s *Service) ChangePassword(ctx context.Context, playerID, keepSession, cur
 			return fault.Validation("username", "only a guest account can choose a username")
 		}
 		if err := s.store.setPassword(ctx, playerID, hash); err != nil {
+			return err
+		}
+		if err := s.store.deleteCodes(ctx, playerID); err != nil {
 			return err
 		}
 		return s.store.deleteExcept(ctx, playerID, keepSession)

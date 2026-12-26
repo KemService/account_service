@@ -13,6 +13,8 @@ type Player struct {
 	DisplayName string    `json:"display_name"`
 	Email       string    `json:"email"`
 	CreatedAt   time.Time `json:"created_at"`
+	// EmailVerified cho biết người chơi đã chứng minh sở hữu email.
+	EmailVerified bool `json:"email_verified"`
 	// IsGuest là tài khoản chỉ đăng nhập bằng guest token.
 	IsGuest bool `json:"is_guest"`
 	// ArchivedAt là lúc bị lưu trữ do người chơi yêu cầu xóa; nil là đang hoạt động.

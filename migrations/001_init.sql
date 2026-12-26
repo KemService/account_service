@@ -3,6 +3,8 @@ CREATE TABLE players (
     username     text NOT NULL,
     display_name text NOT NULL DEFAULT '',
     email        text NOT NULL DEFAULT '',
+    -- Thời điểm người chơi chứng minh sở hữu email; NULL là chưa xác minh.
+    email_verified_at timestamptz,
     created_at   timestamptz NOT NULL DEFAULT now(),
     -- Thời điểm bị lưu trữ do người chơi yêu cầu xóa; NULL là đang hoạt động.
     archived_at  timestamptz,
@@ -11,7 +13,9 @@ CREATE TABLE players (
     CONSTRAINT players_username_format CHECK (username ~ '^[a-z0-9_.]{3,32}$')
 );
 CREATE UNIQUE INDEX players_username_uq ON players (username);
-CREATE UNIQUE INDEX players_email_uq ON players (lower(email)) WHERE email <> '';
+-- Chỉ email đã xác minh mới phải duy nhất.
+CREATE UNIQUE INDEX players_email_uq ON players (lower(email)) WHERE email <> '' AND email_verified_at IS NOT NULL;
+CREATE INDEX players_email_idx ON players (lower(email)) WHERE email <> '';
 CREATE INDEX players_archived_idx ON players (archived_at) WHERE archived_at IS NOT NULL;
 
 -- Yêu cầu xóa dữ liệu từ Facebook. player_id NULL là đã xử lý xong.
@@ -158,3 +162,30 @@ CREATE TABLE app_settings (
     updated_at           timestamptz NOT NULL DEFAULT now()
 );
 INSERT INTO app_settings DEFAULT VALUES;
+
+-- Mã 6 số đã gửi qua email; mỗi người mỗi mục đích một mã còn hiệu lực. Chỉ lưu băm.
+CREATE TABLE email_codes (
+    player_id  uuid NOT NULL REFERENCES players (id) ON DELETE CASCADE,
+    purpose    text NOT NULL CHECK (purpose IN ('verify', 'reset')),
+    email      text NOT NULL,
+    code_hash  text NOT NULL,
+    attempts   integer NOT NULL DEFAULT 0,
+    expires_at timestamptz NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (player_id, purpose)
+);
+
+-- Máy chủ gửi mail; password_enc là mật khẩu đã mã hóa. Luôn đúng một dòng.
+CREATE TABLE smtp_settings (
+    id           boolean PRIMARY KEY DEFAULT true CHECK (id),
+    enabled      boolean NOT NULL DEFAULT false,
+    host         text NOT NULL DEFAULT '',
+    port         integer NOT NULL DEFAULT 587 CHECK (port BETWEEN 1 AND 65535),
+    security     text NOT NULL DEFAULT 'starttls' CHECK (security IN ('starttls', 'tls', 'none')),
+    username     text NOT NULL DEFAULT '',
+    password_enc text NOT NULL DEFAULT '',
+    from_address text NOT NULL DEFAULT '',
+    from_name    text NOT NULL DEFAULT '',
+    updated_at   timestamptz NOT NULL DEFAULT now()
+);
+INSERT INTO smtp_settings DEFAULT VALUES;

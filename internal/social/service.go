@@ -36,7 +36,9 @@ const (
 type Identity struct {
 	Subject string
 	Email   string
-	Name    string
+	// EmailVerified là provider bảo đảm người dùng sở hữu email; Facebook không bảo đảm.
+	EmailVerified bool
+	Name          string
 	// ClientID là client ID (audience) mà token được cấp cho.
 	ClientID string
 }

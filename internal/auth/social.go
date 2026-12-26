@@ -58,7 +58,7 @@ func (s *Service) SocialLogin(ctx context.Context, provider, token, displayName 
 			return p, tokens, false, err
 		}
 
-		p, tokens, err := s.createSocial(ctx, provider, identity.Subject, displayName, email)
+		p, tokens, err := s.createSocial(ctx, provider, identity.Subject, displayName, email, identity.EmailVerified)
 		if err == nil {
 			return p, tokens, true, nil
 		}
@@ -76,7 +76,7 @@ func (s *Service) SocialLogin(ctx context.Context, provider, token, displayName 
 	}
 }
 
-func (s *Service) createSocial(ctx context.Context, provider, subject, displayName, email string) (player.Player, Tokens, error) {
+func (s *Service) createSocial(ctx context.Context, provider, subject, displayName, email string, verified bool) (player.Player, Tokens, error) {
 	var p player.Player
 	var tokens Tokens
 	username, err := randomUsername()
@@ -89,6 +89,12 @@ func (s *Service) createSocial(ctx context.Context, provider, subject, displayNa
 		}
 		if err = s.store.addIdentity(ctx, p.ID, provider, subject); err != nil {
 			return err
+		}
+		if verified && email != "" {
+			if _, err = s.players.MarkEmailVerified(ctx, p.ID, email); err != nil {
+				return err
+			}
+			p.EmailVerified = true
 		}
 		tokens, err = s.open(ctx, p.ID)
 		return err

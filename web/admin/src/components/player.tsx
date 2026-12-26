@@ -89,7 +89,13 @@ export function PlayerDrawer({ id, canWrite, onChanged, onClose }: {
               <dl className="facts">
                 <dt>ID</dt><dd>{player.id}</dd>
                 <dt>Name</dt><dd>{player.display_name || '—'}</dd>
-                <dt>Email</dt><dd>{player.email || '—'}</dd>
+                <dt>Email</dt>
+                <dd>
+                  <span className="row">
+                    {player.email || '—'}
+                    {player.email && (player.email_verified ? <Badge tone="ok">Verified</Badge> : <Badge>Not verified</Badge>)}
+                  </span>
+                </dd>
                 <dt>Joined</dt><dd>{time(player.created_at)}</dd>
                 <dt>Sign-in</dt><dd><SignInMethods id={player.id} /></dd>
                 {player.archived_at && <><dt>Archived on</dt><dd>{time(player.archived_at)}</dd></>}

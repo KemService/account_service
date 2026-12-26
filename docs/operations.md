@@ -31,6 +31,15 @@ Người chơi yêu cầu xóa trong game thì tài khoản bị **lưu trữ**:
 - **Guest login:** cho tạo tài khoản khách mới, mặc định tắt. Tắt thì khách cũ vẫn đăng nhập được. Khách bị ban tạo được tài khoản khách mới, chỉ có giới hạn tần suất theo IP; tắt nếu bị lạm dụng. Tài khoản khách bỏ hoang không tự xóa.
 - **Account deletion:** số ngày giữ tài khoản lưu trữ trước khi được xóa hẳn (1–3650). Đổi số này áp dụng cả cho tài khoản đã lưu trữ. Biến `ACCOUNT_ARCHIVE_DAYS` cũ không còn dùng.
 
+## Gửi email
+
+Cấu hình ở **Administration → Email** (cần quyền **Can manage service keys and social login**), có hiệu lực ngay. Dùng để gửi mã xác minh email và mã đặt lại mật khẩu.
+
+- Nhập host, port, kiểu mã hóa, username, password và địa chỉ người gửi, bấm **Save**, rồi dùng **Send a test email** trước khi bật **Send email**.
+- Password được mã hóa bằng `SECRETS_ENCRYPTION_KEY`; đặt biến này trước khi lưu. Đổi host thì phải nhập lại password.
+- Kiểu **None** không mã hóa, chỉ dùng cho relay nội bộ không cần đăng nhập.
+- Máy chủ cần kết nối ra được máy chủ SMTP.
+
 ## Đăng nhập mạng xã hội
 
 Bật ở **Administration → Social login** (cần quyền **Can manage service keys and social login**). Thay đổi có hiệu lực ngay.
@@ -49,7 +58,7 @@ Máy chủ cần gọi ra được `googleapis.com`, `appleid.apple.com`, `faceb
 
 ## Nâng cấp database cũ
 
-Schema nằm trong `migrations/001_init.sql` và chỉ chạy trên database trống. Database tạo trước khi có tính năng xóa tài khoản hoặc đăng nhập khách cần chạy một lần, trước khi khởi động bản mới:
+Schema nằm trong `migrations/001_init.sql` và chỉ chạy trên database trống. Database tạo trước khi có tính năng xóa tài khoản, đăng nhập khách hoặc xác minh email cần chạy một lần, trước khi khởi động bản mới:
 
 ```sql
 BEGIN;
@@ -79,6 +88,33 @@ CREATE TABLE IF NOT EXISTS app_settings (
     updated_at           timestamptz NOT NULL DEFAULT now()
 );
 INSERT INTO app_settings DEFAULT VALUES ON CONFLICT DO NOTHING;
+ALTER TABLE players ADD COLUMN IF NOT EXISTS email_verified_at timestamptz;
+DROP INDEX IF EXISTS players_email_uq;
+CREATE UNIQUE INDEX players_email_uq ON players (lower(email)) WHERE email <> '' AND email_verified_at IS NOT NULL;
+CREATE INDEX IF NOT EXISTS players_email_idx ON players (lower(email)) WHERE email <> '';
+CREATE TABLE IF NOT EXISTS email_codes (
+    player_id  uuid NOT NULL REFERENCES players (id) ON DELETE CASCADE,
+    purpose    text NOT NULL CHECK (purpose IN ('verify', 'reset')),
+    email      text NOT NULL,
+    code_hash  text NOT NULL,
+    attempts   integer NOT NULL DEFAULT 0,
+    expires_at timestamptz NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (player_id, purpose)
+);
+CREATE TABLE IF NOT EXISTS smtp_settings (
+    id           boolean PRIMARY KEY DEFAULT true CHECK (id),
+    enabled      boolean NOT NULL DEFAULT false,
+    host         text NOT NULL DEFAULT '',
+    port         integer NOT NULL DEFAULT 587 CHECK (port BETWEEN 1 AND 65535),
+    security     text NOT NULL DEFAULT 'starttls' CHECK (security IN ('starttls', 'tls', 'none')),
+    username     text NOT NULL DEFAULT '',
+    password_enc text NOT NULL DEFAULT '',
+    from_address text NOT NULL DEFAULT '',
+    from_name    text NOT NULL DEFAULT '',
+    updated_at   timestamptz NOT NULL DEFAULT now()
+);
+INSERT INTO smtp_settings DEFAULT VALUES ON CONFLICT DO NOTHING;
 COMMIT;
 ```
 
@@ -91,7 +127,7 @@ COMMIT;
 ## Giới hạn hiện tại
 
 - Chạy **một instance**: bộ đếm giới hạn tần suất nằm trong bộ nhớ.
-- Chưa có khôi phục mật khẩu cho người chơi; admin không đặt lại được.
+- Người chơi chỉ lấy lại được mật khẩu qua email đã xác minh; admin không đặt lại được.
 - Đăng nhập mạng xã hội không dùng nonce: token bị lộ dùng lại được đến khi hết hạn.
 - `user_data` do client của người chơi ghi và dịch vụ không kiểm tra nội dung: đừng tin nó để xếp trận, tính thưởng hay tiền trong game.
 - Đặt reverse proxy HTTPS trước cổng `8090` khi ra Internet.
@@ -116,4 +152,4 @@ npm --prefix web/admin run dev
 
 ## Cấu trúc mã
 
-Chia theo tính năng trong `internal/`: `player`, `auth`, `game`, `ban`, `verify`, `admin`, `audit`, `servicekey`, `social`, `settings`. Hạ tầng dùng chung ở `internal/platform/`, việc ghép module ở `internal/app/`. Quy tắc trong [AGENTS.md](../AGENTS.md).
+Chia theo tính năng trong `internal/`: `player`, `auth`, `game`, `ban`, `verify`, `admin`, `audit`, `servicekey`, `social`, `settings`, `mailer`. Hạ tầng dùng chung ở `internal/platform/`, việc ghép module ở `internal/app/`. Quy tắc trong [AGENTS.md](../AGENTS.md).

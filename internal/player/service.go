@@ -77,6 +77,29 @@ func (s *Service) FindByUsername(ctx context.Context, username string) (Player, 
 	return s.store.byUsername(ctx, NormalizeUsername(username))
 }
 
+// MarkEmailVerified đánh dấu email đã xác minh; false là người chơi đã đổi sang email khác.
+// Email đã được người khác xác minh trả EMAIL_TAKEN.
+func (s *Service) MarkEmailVerified(ctx context.Context, id, email string) (bool, error) {
+	return s.store.markEmailVerified(ctx, id, email)
+}
+
+// FindByVerifiedEmail trả người chơi đã xác minh email này.
+func (s *Service) FindByVerifiedEmail(ctx context.Context, email string) (Player, error) {
+	return s.store.byVerifiedEmail(ctx, email)
+}
+
+// ChangesVerifiedEmail cho biết thay đổi này có bỏ một email đã xác minh không.
+func (s *Service) ChangesVerifiedEmail(ctx context.Context, id string, p Profile) (bool, error) {
+	if p.Email == nil {
+		return false, nil
+	}
+	current, err := s.store.byID(ctx, id)
+	if err != nil {
+		return false, err
+	}
+	return current.EmailVerified && !strings.EqualFold(current.Email, strings.TrimSpace(*p.Email)), nil
+}
+
 // UpdateProfile đổi tên và email.
 func (s *Service) UpdateProfile(ctx context.Context, id string, p Profile) (Player, error) {
 	if p.DisplayName != nil {

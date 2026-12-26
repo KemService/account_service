@@ -166,5 +166,6 @@ func (s *Service) idToken(ctx context.Context, cfg Provider, token string) (Iden
 	if cfg.Provider != Facebook && claims.EmailVerified != true && claims.EmailVerified != "true" {
 		claims.Email = ""
 	}
-	return Identity{Subject: claims.Subject, Email: claims.Email, Name: claims.Name, ClientID: claims.Audience[client]}, nil
+	return Identity{Subject: claims.Subject, Email: claims.Email,
+		EmailVerified: cfg.Provider != Facebook && claims.Email != "", Name: claims.Name, ClientID: claims.Audience[client]}, nil
 }

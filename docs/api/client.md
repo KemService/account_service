@@ -22,11 +22,15 @@ Route cần đăng nhập dùng header `Authorization: Bearer <access_token>`.
 | `POST /api/v1/auth/refresh` | `refresh_token` | Trả cặp token mới; token cũ hết hiệu lực |
 | `POST /api/v1/auth/logout` | | Đăng xuất thiết bị này |
 | `POST /api/v1/auth/password` | `current_password`, `new_password`, `username` | Đăng xuất mọi thiết bị khác; khách xem bên dưới |
+| `POST /api/v1/auth/password/forgot` | `email` | Gửi mã đặt lại mật khẩu; xem bên dưới |
+| `POST /api/v1/auth/password/reset` | `email`, `code`, `new_password` | Đặt mật khẩu mới, đăng xuất mọi thiết bị |
+| `POST /api/v1/me/email/verification` | `current_password` | Gửi mã xác minh đến email trong hồ sơ |
+| `POST /api/v1/me/email/verify` | `code` | Xác minh email |
 | `GET /api/v1/auth/sessions` | | Danh sách thiết bị; `current` là máy đang gọi |
 | `DELETE /api/v1/auth/sessions/{id}` | | Đăng xuất một thiết bị |
 | `DELETE /api/v1/auth/sessions` | | Đăng xuất mọi thiết bị khác |
-| `GET /api/v1/me` | | Hồ sơ |
-| `PATCH /api/v1/me` | `display_name`, `email` | Trường vắng mặt giữ nguyên, chuỗi rỗng là xóa |
+| `GET /api/v1/me` | | Hồ sơ; `email_verified` cho biết email đã xác minh |
+| `PATCH /api/v1/me` | `display_name`, `email`, `current_password` | Trường vắng mặt giữ nguyên, chuỗi rỗng là xóa; mật khẩu xem bên dưới |
 | `POST /api/v1/me/delete` | xem bên dưới | Yêu cầu xóa tài khoản |
 | `GET /api/v1/me/data/{game_code}` | | `data.user_data` của bạn trong game, `{}` nếu chưa có |
 | `PUT /api/v1/me/data/{game_code}` | `user_data` | Ghi đè toàn bộ, chưa có thì tạo mới |
@@ -35,6 +39,26 @@ Route cần đăng nhập dùng header `Authorization: Bearer <access_token>`.
 
 Token: `access_token` sống 60 phút (`expires_in` tính bằng giây), `refresh_token` 30 ngày, tính lại mỗi lần refresh.
 Username 3–32 ký tự `a-z 0-9 _ .` (không phân biệt hoa thường); mật khẩu 8–128 ký tự.
+
+## Email và quên mật khẩu
+
+Mã gồm 6 chữ số, sống 10 phút, dùng một lần; nhập sai 5 lần thì phải xin mã mới. Gửi lại cách nhau ít nhất 60 giây, tối đa 5 mã mỗi giờ.
+
+**Xác minh email:** người chơi thêm email (`register` hoặc `PATCH /me`), gọi `POST /api/v1/me/email/verification`, rồi gửi mã nhận được qua `POST /api/v1/me/email/verify`.
+
+- Tài khoản có mật khẩu phải gửi `current_password` khi xin mã; tài khoản khác gửi `{}`.
+- Nhiều tài khoản có thể khai cùng một email, nhưng chỉ một tài khoản xác minh được; tài khoản sau nhận `EMAIL_TAKEN`.
+- Email do Google hoặc Apple xác nhận được đánh dấu đã xác minh khi tạo tài khoản.
+- Đổi hoặc xóa email **đã xác minh** phải gửi `current_password` (nếu tài khoản có mật khẩu). Email mới ở trạng thái chưa xác minh.
+
+**Quên mật khẩu:** gọi `POST /api/v1/auth/password/forgot` với email, rồi `POST /api/v1/auth/password/reset` với mã.
+
+- `forgot` luôn trả thành công, kể cả khi không có thư nào được gửi: hãy báo người chơi "nếu email đã được xác minh, mã sẽ được gửi".
+- Chỉ gửi khi email đã xác minh và tài khoản có mật khẩu. Thư có kèm username.
+- Đổi mật khẩu thành công đăng xuất mọi thiết bị; game đăng nhập lại bằng `/auth/login`.
+- Game nên nhắc người chơi xác minh email: chưa xác minh thì không lấy lại được mật khẩu.
+
+Máy chủ chưa cấu hình gửi mail trả `SERVICE_UNAVAILABLE`.
 
 ## Đăng nhập khách
 
@@ -63,7 +87,7 @@ Username 3–32 ký tự `a-z 0-9 _ .` (không phân biệt hoa thường); mậ
 
 - Danh tính đã liên kết: trả `player`, token và `created: false` (HTTP 200).
 - Chưa liên kết: tạo tài khoản mới, `created: true` (HTTP 201). Username sinh ngẫu nhiên dạng `user_…`. `display_name` lấy từ body, nếu trống thì lấy tên trong token. Apple không đưa tên vào token nên game tự gửi.
-- Không tự gộp theo email: người đã có tài khoản phải đăng nhập rồi liên kết. Email đã có tài khoản khác dùng thì tài khoản mới để trống email.
+- Không tự gộp theo email: người đã có tài khoản phải đăng nhập rồi liên kết. Email đã được tài khoản khác xác minh thì tài khoản mới để trống email.
 
 Liên kết và hủy liên kết:
 
@@ -107,7 +131,8 @@ Hai route dành cho Facebook, game không gọi:
 | 409 | `IDENTITY_IN_USE` | Tài khoản mạng xã hội đã gắn với người chơi khác |
 | 409 | `PROVIDER_ALREADY_LINKED` | Đã liên kết một tài khoản của provider này |
 | 409 | `LAST_LOGIN_METHOD` | Không thể hủy cách đăng nhập cuối cùng |
-| 503 | `SERVICE_UNAVAILABLE` | Provider đang lỗi hoặc cấu hình sai: thử lại sau |
+| 503 | `SERVICE_UNAVAILABLE` | Provider hoặc máy chủ mail đang lỗi, chưa cấu hình: thử lại sau |
+| 400 | `INVALID_CODE` | Mã email sai, hết hạn, đã dùng hoặc nhập sai quá 5 lần |
 | 401 | `INVALID_CREDENTIALS` | Sai username, mật khẩu hoặc `guest_token` |
 | 401 | `INVALID_TOKEN` | Token hết hạn hoặc đã thu hồi: thử refresh, rồi đăng nhập lại |
 | 403 | `GAME_DISABLED` | Game đang tắt |

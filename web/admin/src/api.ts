@@ -31,6 +31,7 @@ export type Admin = {
 export type Player = {
   id: string; username: string; display_name: string; email: string; created_at: string; banned: boolean
   archived_at: string | null; deletable_at: string | null; deletable: boolean; is_guest: boolean
+  email_verified: boolean
 }
 export type Game = { id: string; code: string; name: string; active: boolean; max_user_data_kb: number }
 export type Ban = {
@@ -41,6 +42,10 @@ export type ServiceKey = { id: string; name: string; description: string; active
 export type SocialProvider = {
   provider: 'google' | 'facebook' | 'apple'; enabled: boolean; client_ids: string[]
   has_secret: boolean; team_id: string; key_id: string; updated_at: string | null
+}
+export type SmtpSettings = {
+  enabled: boolean; host: string; port: number; security: 'starttls' | 'tls' | 'none'; username: string
+  has_password: boolean; from_address: string; from_name: string; updated_at: string
 }
 export type Identities = { has_password: boolean; providers: string[]; is_guest: boolean }
 export type Config = { guest_login_enabled: boolean; account_archive_days: number; updated_at: string }

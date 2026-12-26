@@ -28,4 +28,5 @@ const (
 	CodeIdentityInUse           = "IDENTITY_IN_USE"
 	CodeProviderAlreadyLinked   = "PROVIDER_ALREADY_LINKED"
 	CodeLastLoginMethod         = "LAST_LOGIN_METHOD"
+	CodeInvalidCode             = "INVALID_CODE"
 )

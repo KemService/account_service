@@ -10,7 +10,7 @@
 - Chia theo tính năng: `internal/<module>/`; hạ tầng ở `internal/platform/`; chỉ `internal/app/` ghép module.
 - Module tự quản bảng của mình; cần dữ liệu module khác thì gọi qua interface khai báo ở phía dùng. Ngoại lệ: khóa ngoại trong migration.
 - `platform/` không import module nghiệp vụ. Không tạo package `utils`/`common`.
-- Migration đã phát hành thì không sửa; thêm file số tiếp theo.
+- Dịch vụ chưa phát hành: đổi schema thì sửa thẳng `migrations/001_init.sql`, không thêm file mới, và thêm SQL nâng cấp vào mục "Nâng cấp database cũ" trong `docs/operations.md`. Sau khi phát hành thì không sửa migration cũ; thêm file số tiếp theo.
 - Đổi `/internal/users/authenticate` phải giữ hợp đồng trong `docs/integration/matchmaking.md`.
 - Thêm, sửa hoặc xóa API cho người chơi (cổng public) hay dịch vụ (`/internal`) thì phải sửa danh sách ở trang **API URLs** (`web/admin/src/pages/ApiUrls.tsx`) trong cùng thay đổi, kèm tài liệu tương ứng (`docs/api/client.md` hoặc `docs/integration/matchmaking.md`).
 

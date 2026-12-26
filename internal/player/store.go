@@ -12,13 +12,13 @@ import (
 	"github.com/KemService/account_service/internal/platform/postgres"
 )
 
-const columns = `id, username, display_name, email, created_at, archived_at, is_guest`
+const columns = `id, username, display_name, email, created_at, archived_at, is_guest, email_verified_at IS NOT NULL`
 
 type store struct{ db *postgres.DB }
 
 func scan(row pgx.Row) (Player, error) {
 	var p Player
-	err := row.Scan(&p.ID, &p.Username, &p.DisplayName, &p.Email, &p.CreatedAt, &p.ArchivedAt, &p.IsGuest)
+	err := row.Scan(&p.ID, &p.Username, &p.DisplayName, &p.Email, &p.CreatedAt, &p.ArchivedAt, &p.IsGuest, &p.EmailVerified)
 	if postgres.NoRows(err) {
 		return p, fault.Missing("player")
 	}
@@ -64,8 +64,22 @@ func (s store) byUsername(ctx context.Context, username string) (Player, error) 
 
 func (s store) update(ctx context.Context, id string, p Profile) (Player, error) {
 	return scan(s.db.Q(ctx).QueryRow(ctx,
-		`UPDATE players SET display_name=COALESCE($2,display_name), email=COALESCE($3,email) WHERE id=$1 RETURNING `+columns,
+		`UPDATE players SET display_name=COALESCE($2,display_name), email=COALESCE($3,email),
+		 email_verified_at=CASE WHEN $3::text IS NULL OR lower($3)=lower(email) THEN email_verified_at END
+		 WHERE id=$1 RETURNING `+columns,
 		id, p.DisplayName, p.Email))
+}
+
+// markEmailVerified cho biết email có còn là email của người chơi không.
+func (s store) markEmailVerified(ctx context.Context, id, email string) (bool, error) {
+	tag, err := s.db.Q(ctx).Exec(ctx,
+		`UPDATE players SET email_verified_at=now() WHERE id=$1 AND email <> '' AND lower(email)=lower($2)`, id, email)
+	return tag.RowsAffected() > 0, conflict(err)
+}
+
+func (s store) byVerifiedEmail(ctx context.Context, email string) (Player, error) {
+	return scan(s.db.Q(ctx).QueryRow(ctx, `SELECT `+columns+` FROM players
+		WHERE lower(email)=lower($1) AND email <> '' AND email_verified_at IS NOT NULL`, email))
 }
 
 // lockActive trả thời điểm lưu trữ và giữ dòng đến hết transaction để không bị lưu trữ xen giữa.

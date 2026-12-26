@@ -31,6 +31,9 @@ type GameBans interface {
 // maxDataBody đủ cho giới hạn lớn nhất của game (1024 KB) kèm khoảng trắng.
 const maxDataBody = 2 << 20
 
+// PasswordConfirm kiểm tra mật khẩu hiện tại của người chơi.
+type PasswordConfirm func(ctx context.Context, playerID, password string) error
+
 type userDataBody struct {
 	UserData json.RawMessage `json:"user_data"`
 }
@@ -45,7 +48,7 @@ func ownGame(r *http.Request, games Games, bans GameBans) (game.Game, error) {
 }
 
 // RegisterPublic gắn route của người chơi; guard yêu cầu access token hợp lệ.
-func (s *Service) RegisterPublic(mux *http.ServeMux, guard func(http.HandlerFunc) http.HandlerFunc, games Games, bans GameBans) {
+func (s *Service) RegisterPublic(mux *http.ServeMux, guard func(http.HandlerFunc) http.HandlerFunc, games Games, bans GameBans, confirm PasswordConfirm) {
 	mux.HandleFunc("GET /api/v1/me/data/{game_code}", guard(func(w http.ResponseWriter, r *http.Request) {
 		g, err := ownGame(r, games, bans)
 		var data json.RawMessage
@@ -83,12 +86,24 @@ func (s *Service) RegisterPublic(mux *http.ServeMux, guard func(http.HandlerFunc
 		httpx.OK(w, p)
 	}))
 	mux.HandleFunc("PATCH /api/v1/me", guard(func(w http.ResponseWriter, r *http.Request) {
-		var req Profile
+		var req struct {
+			Profile
+			CurrentPassword string `json:"current_password"`
+		}
 		if err := httpx.Decode(r, &req); err != nil {
 			httpx.Error(w, r, err)
 			return
 		}
-		p, err := s.UpdateProfile(r.Context(), httpx.ActorFrom(r.Context()).ID, req)
+		id := httpx.ActorFrom(r.Context()).ID
+		// Bỏ email đã xác minh là bỏ cách lấy lại tài khoản nên cần mật khẩu.
+		guarded, err := s.ChangesVerifiedEmail(r.Context(), id, req.Profile)
+		if err == nil && guarded {
+			err = confirm(r.Context(), id, req.CurrentPassword)
+		}
+		var p Player
+		if err == nil {
+			p, err = s.UpdateProfile(r.Context(), id, req.Profile)
+		}
 		if err != nil {
 			httpx.Error(w, r, err)
 			return
