@@ -19,9 +19,12 @@ const maxBodyBytes = 64 << 10
 var uuidPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 // Decode đọc đúng một JSON object từ body.
-func Decode(r *http.Request, dst any) error {
+func Decode(r *http.Request, dst any) error { return DecodeLimit(r, dst, maxBodyBytes) }
+
+// DecodeLimit là Decode với giới hạn body riêng.
+func DecodeLimit(r *http.Request, dst any, limit int64) error {
 	invalid := fault.New(fault.Invalid, "INVALID_REQUEST", "request body must be a valid JSON object")
-	dec := json.NewDecoder(io.LimitReader(r.Body, maxBodyBytes))
+	dec := json.NewDecoder(io.LimitReader(r.Body, limit))
 	if err := dec.Decode(dst); err != nil {
 		return invalid
 	}

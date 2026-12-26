@@ -149,8 +149,36 @@ func (s *Service) RegisterPublic(mux *http.ServeMux) {
 	}))
 }
 
-// RegisterAdmin gắn route admin xem phiên của người chơi.
-func (s *Service) RegisterAdmin(mux *http.ServeMux, guard httpx.Guard) {
+// RegisterAdmin gắn route admin xem và đăng xuất phiên của người chơi.
+func (s *Service) RegisterAdmin(mux *http.ServeMux, guard httpx.Guard, audit httpx.Auditor) {
+	mux.HandleFunc("DELETE /api/admin/players/{id}/sessions/{session_id}", guard.Write(func(w http.ResponseWriter, r *http.Request) {
+		id, err := httpx.ID(r, "id")
+		var session string
+		if err == nil {
+			session, err = httpx.ID(r, "session_id")
+		}
+		if err == nil {
+			err = s.Revoke(r.Context(), id, session)
+		}
+		if err != nil {
+			httpx.Error(w, r, err)
+			return
+		}
+		audit.Record(r.Context(), "player.session.revoke", "player", id, map[string]any{"session_id": session})
+		httpx.OK(w, nil)
+	}))
+	mux.HandleFunc("DELETE /api/admin/players/{id}/sessions", guard.Write(func(w http.ResponseWriter, r *http.Request) {
+		id, err := httpx.ID(r, "id")
+		if err == nil {
+			err = s.RevokeExcept(r.Context(), id, "")
+		}
+		if err != nil {
+			httpx.Error(w, r, err)
+			return
+		}
+		audit.Record(r.Context(), "player.session.revoke_all", "player", id, nil)
+		httpx.OK(w, nil)
+	}))
 	mux.HandleFunc("GET /api/admin/players/{id}/sessions", guard.Read(func(w http.ResponseWriter, r *http.Request) {
 		id, err := httpx.ID(r, "id")
 		var list []Session

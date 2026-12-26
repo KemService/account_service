@@ -94,6 +94,12 @@ func MissingReference(err error) bool {
 	return code == "23503"
 }
 
+// BadData cho biết PostgreSQL không nhận giá trị (lớp lỗi 22: data exception).
+func BadData(err error) bool {
+	code, _ := pgCode(err)
+	return strings.HasPrefix(code, "22")
+}
+
 // NoRows cho biết truy vấn không có kết quả.
 func NoRows(err error) bool { return errors.Is(err, pgx.ErrNoRows) }
 

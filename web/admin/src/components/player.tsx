@@ -1,11 +1,11 @@
 // Phần người chơi dùng chung cho trang Players, Bans và Game Data.
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Hash, Mail, MonitorSmartphone, UserRound, UserSearch, X } from 'lucide-react'
+import { Hash, LogOut, Mail, MonitorSmartphone, UserRound, UserSearch, X } from 'lucide-react'
 import { api, time, type List, type Player, type Session } from '../api'
 import { DateRange, FilterButtons, SelectFilter, TextFilter, useFilters } from './filters'
 import { SessionList } from './SessionList'
-import { Badge, Drawer, Identity, Modal, Row, Table, Tabs, useLoad } from './ui'
+import { Badge, Drawer, Identity, Modal, Row, Table, Tabs, useAction, useLoad } from './ui'
 import { InfiniteFooter, useInfinite } from './useInfinite'
 
 const status = (p: Player) => (p.banned ? <Badge tone="bad">Banned</Badge> : <Badge tone="ok">Active</Badge>)
@@ -54,7 +54,7 @@ export function PlayerTable({ filters, players, onOpen }: PlayerList & { onOpen:
 }
 
 // Cửa sổ thông tin một người chơi; tải lại theo id nên mở được từ mọi trang.
-export function PlayerDrawer({ id, onClose }: { id: string; onClose: () => void }) {
+export function PlayerDrawer({ id, canWrite, onClose }: { id: string; canWrite: boolean; onClose: () => void }) {
   const found = usePlayer(id)
   const player = found.data
   // Portal ra body để nút bên trong không gửi form của trang đang mở.
@@ -77,7 +77,7 @@ export function PlayerDrawer({ id, onClose }: { id: string; onClose: () => void 
               </dl>
             ),
           },
-          { label: 'Sessions', icon: MonitorSmartphone, view: <Sessions id={player.id} /> },
+          { label: 'Sessions', icon: MonitorSmartphone, view: <Sessions id={player.id} canWrite={canWrite} /> },
         ]} />
       )}
     </Drawer>,
@@ -129,12 +129,25 @@ function usePlayer(id: string) {
     [id])
 }
 
-function Sessions({ id }: { id: string }) {
+function Sessions({ id, canWrite }: { id: string; canWrite: boolean }) {
   const sessions = useLoad(() => api<Session[]>('GET', `/players/${id}/sessions`), [id])
+  const action = useAction()
+  // Tải lại cả khi lỗi: phiên có thể đã hết từ trước.
+  const signOut = (path: string) => void action.run(
+    () => api('DELETE', `/players/${id}/sessions${path}`).finally(sessions.reload))
   return (
     <>
       {sessions.status}
-      {sessions.data && <SessionList sessions={sessions.data} />}
+      {action.status}
+      {sessions.data && <SessionList sessions={sessions.data}
+        onRevoke={canWrite ? (session) => signOut(`/${session}`) : undefined} />}
+      {canWrite && !!sessions.data?.length && (
+        <p>
+          <button type="button" className="button" disabled={action.busy} onClick={() => signOut('')}>
+            <LogOut size={16} />Sign out all devices
+          </button>
+        </p>
+      )}
     </>
   )
 }

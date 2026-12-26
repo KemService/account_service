@@ -21,7 +21,8 @@ Kiểm tra theo thứ tự; khi lỗi `data` là `null`:
 | Key sai, đã tắt hoặc đã xóa | 401 `UNAUTHORIZED` |
 | Body thiếu hoặc sai | 400 `INVALID_REQUEST` |
 | Token sai, hết hạn, đã thu hồi | 403 `INVALID_TOKEN` |
-| Game không tồn tại hoặc đang tắt | 400 `INVALID_REQUEST` |
+| Game không tồn tại | 404 `NOT_FOUND` |
+| Game đang tắt | 403 `GAME_DISABLED` |
 | Bị ban toàn cục hoặc ở game này | 403 `USER_BANNED`, `message` kèm lý do |
 
 ## Cấu hình Matchmaking

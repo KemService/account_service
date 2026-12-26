@@ -69,9 +69,9 @@ function App() {
   const groups: (Omit<NavGroup, 'items'> & { items: Page[] })[] = [
     {
       label: 'Management', icon: Boxes, items: [
-        { id: 'players', label: 'Players', icon: Users, view: <Players /> },
+        { id: 'players', label: 'Players', icon: Users, view: <Players canWrite={user.can_write} /> },
         { id: 'bans', label: 'Bans', icon: Ban, view: <Bans canWrite={user.can_write} /> },
-        { id: 'game-data', label: 'Game data', icon: Database, view: <GameDataPage /> },
+        { id: 'game-data', label: 'Game data', icon: Database, view: <GameDataPage canWrite={user.can_write} /> },
         { id: 'games', label: 'Games', icon: Gamepad2, view: <Games canWrite={user.can_write} /> },
         ...(user.can_manage_keys ? [{ id: 'service-keys', label: 'Service keys', icon: KeySquare, view: <ServiceKeys /> }] : []),
       ],

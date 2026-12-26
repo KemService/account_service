@@ -27,7 +27,7 @@ export type Admin = {
 export type Player = {
   id: string; username: string; display_name: string; email: string; created_at: string; banned: boolean
 }
-export type Game = { id: string; code: string; name: string; active: boolean }
+export type Game = { id: string; code: string; name: string; active: boolean; max_user_data_kb: number }
 export type Ban = {
   id: string; game_id: string | null; reason: string; note: string; expires_at: string | null
   created_at: string; created_by: string; lifted_at: string | null; lifted_by: string; active: boolean

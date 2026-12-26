@@ -64,12 +64,12 @@ func Build(ctx context.Context, cfg *config.Config, db *postgres.DB) (Handlers, 
 
 	public := http.NewServeMux()
 	sessions.RegisterPublic(public)
-	players.RegisterPublic(public, sessions.Guard)
+	players.RegisterPublic(public, sessions.Guard, games, bans)
 
 	api := http.NewServeMux()
 	admins.Register(api)
 	players.RegisterAdmin(api, admins, bans)
-	sessions.RegisterAdmin(api, admins)
+	sessions.RegisterAdmin(api, admins, auditLog)
 	games.RegisterAdmin(api, admins, auditLog)
 	bans.RegisterAdmin(api, admins, auditLog, players)
 	auditLog.RegisterAdmin(api, admins)

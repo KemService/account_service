@@ -133,3 +133,15 @@ func (s store) userData(ctx context.Context, playerID, gameID string) (json.RawM
 	}
 	return data, err
 }
+
+func (s store) saveUserData(ctx context.Context, playerID, gameID string, data json.RawMessage) error {
+	_, err := s.db.Q(ctx).Exec(ctx,
+		`INSERT INTO player_game_data (player_id, game_id, user_data) VALUES ($1,$2,$3)
+		 ON CONFLICT (player_id, game_id) DO UPDATE SET user_data=EXCLUDED.user_data, updated_at=now()`,
+		playerID, gameID, data)
+	// JSON hợp lệ nhưng jsonb không lưu được, ví dụ chuỗi chứa \u0000.
+	if postgres.BadData(err) {
+		return fault.Validation("user_data", "user_data contains a value that cannot be stored")
+	}
+	return err
+}

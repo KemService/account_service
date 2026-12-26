@@ -12,10 +12,11 @@
 - `platform/` không import module nghiệp vụ. Không tạo package `utils`/`common`.
 - Migration đã phát hành thì không sửa; thêm file số tiếp theo.
 - Đổi `/internal/users/authenticate` phải giữ hợp đồng trong `docs/integration/matchmaking.md`.
+- Thêm, sửa hoặc xóa API cho người chơi (cổng public) hay dịch vụ (`/internal`) thì phải sửa danh sách ở trang **API URLs** (`web/admin/src/pages/ApiUrls.tsx`) trong cùng thay đổi, kèm tài liệu tương ứng (`docs/api/client.md` hoặc `docs/integration/matchmaking.md`).
 
 ## Trang Admin
 - Web chỉ hiển thị và gọi API; quyền và nghiệp vụ nằm ở API.
-- Admin chỉ xem hồ sơ, game data, phiên của người chơi; không sửa, không đặt lại mật khẩu (chỉ ban/gỡ ban).
+- Admin chỉ xem hồ sơ và game data của người chơi; không sửa, không đặt lại mật khẩu. Thao tác duy nhất trên người chơi: ban/gỡ ban và đăng xuất phiên (cần quyền ghi).
 - Theme light, toàn bộ tiếng Anh, switch thay checkbox, card mở/đóng được, mỗi card một dòng.
 
 ## graphify

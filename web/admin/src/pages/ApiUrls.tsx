@@ -19,6 +19,8 @@ const userApi: Endpoint[] = [
   ['DELETE', '/api/v1/auth/sessions', player, 'Sign out all other devices'],
   ['GET', '/api/v1/me', player, 'Get profile'],
   ['PATCH', '/api/v1/me', player, 'Update profile'],
+  ['GET', '/api/v1/me/data/{game_code}', player, 'Get your game data'],
+  ['PUT', '/api/v1/me/data/{game_code}', player, 'Replace your game data'],
   ['GET', '/healthz', none, 'Health check'],
 ]
 

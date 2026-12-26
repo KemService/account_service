@@ -6,7 +6,7 @@ import { PlayerDrawer, PlayerPicker } from '../components/player'
 import { Identity, Modal, PageHeader, Row, Table, useLoad } from '../components/ui'
 import { InfiniteFooter, useInfinite } from '../components/useInfinite'
 
-export function GameDataPage() {
+export function GameDataPage({ canWrite }: { canWrite: boolean }) {
   const filters = useFilters()
   const data = useInfinite<GameData>(`/game-data?${filters.query}`)
   const games = useLoad(allGames, [])
@@ -50,7 +50,7 @@ export function GameDataPage() {
           </p>
         </Modal>
       )}
-      {viewing && <PlayerDrawer id={viewing} onClose={() => setViewing('')} />}
+      {viewing && <PlayerDrawer id={viewing} canWrite={canWrite} onClose={() => setViewing('')} />}
     </>
   )
 }

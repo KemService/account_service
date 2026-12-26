@@ -96,7 +96,7 @@ export function Bans({ canWrite }: { canWrite: boolean }) {
           {lift.status}
         </Drawer>
       )}
-      {viewing && <PlayerDrawer id={viewing} onClose={() => setViewing('')} />}
+      {viewing && <PlayerDrawer id={viewing} canWrite={canWrite} onClose={() => setViewing('')} />}
     </>
   )
 }

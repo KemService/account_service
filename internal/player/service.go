@@ -1,8 +1,10 @@
 package player
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"regexp"
 	"strings"
 
@@ -83,6 +85,20 @@ func (s *Service) GameData(ctx context.Context, playerID string) ([]GameData, er
 // UserData trả user_data trong một game, {} nếu chưa có.
 func (s *Service) UserData(ctx context.Context, playerID, gameID string) (json.RawMessage, error) {
 	return s.store.userData(ctx, playerID, gameID)
+}
+
+// SaveUserData ghi đè user_data của một game và trả dạng đã lưu.
+// maxKB là giới hạn của game, tính trên JSON đã bỏ khoảng trắng.
+func (s *Service) SaveUserData(ctx context.Context, playerID, gameID string, data json.RawMessage, maxKB int) (json.RawMessage, error) {
+	var compact bytes.Buffer
+	if err := json.Compact(&compact, data); err != nil || compact.Len() == 0 || compact.Bytes()[0] != '{' {
+		return nil, fault.Validation("user_data", "user_data must be a JSON object")
+	}
+	if compact.Len() > maxKB*1024 {
+		return nil, fault.Validation("user_data", fmt.Sprintf("user_data is larger than %d KB", maxKB))
+	}
+	saved := json.RawMessage(compact.Bytes())
+	return saved, s.store.saveUserData(ctx, playerID, gameID, saved)
 }
 
 // Usernames tra username theo id.

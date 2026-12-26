@@ -18,16 +18,23 @@ import (
 
 var codePattern = regexp.MustCompile(`^[a-zA-Z0-9._-]{1,64}$`)
 
+// Giới hạn kích thước user_data của một người chơi, tính bằng KB.
+const (
+	defaultUserDataKB = 512
+	maxUserDataKB     = 1024
+)
+
 // Game là một game dùng dịch vụ tài khoản. Code là game_code mà Matchmaking gửi.
 type Game struct {
-	ID        string    `json:"id"`
-	Code      string    `json:"code"`
-	Name      string    `json:"name"`
-	Active    bool      `json:"active"`
-	CreatedAt time.Time `json:"created_at"`
+	ID            string    `json:"id"`
+	Code          string    `json:"code"`
+	Name          string    `json:"name"`
+	Active        bool      `json:"active"`
+	MaxUserDataKB int       `json:"max_user_data_kb"`
+	CreatedAt     time.Time `json:"created_at"`
 }
 
-const columns = `id, code, name, active, created_at`
+const columns = `id, code, name, active, max_user_data_kb, created_at`
 
 // Service là nghiệp vụ game.
 type Service struct{ db *postgres.DB }
@@ -37,7 +44,7 @@ func NewService(db *postgres.DB) *Service { return &Service{db} }
 
 func scan(row pgx.Row) (Game, error) {
 	var g Game
-	err := row.Scan(&g.ID, &g.Code, &g.Name, &g.Active, &g.CreatedAt)
+	err := row.Scan(&g.ID, &g.Code, &g.Name, &g.Active, &g.MaxUserDataKB, &g.CreatedAt)
 	if postgres.NoRows(err) {
 		return g, fault.Missing("game")
 	}
@@ -53,6 +60,13 @@ func checkName(name string) (string, error) {
 		return "", fault.Validation("name", "name must be 1-128 characters")
 	}
 	return name, nil
+}
+
+func checkLimit(kb int) error {
+	if kb < 1 || kb > maxUserDataKB {
+		return fault.Validation("max_user_data_kb", "max user data must be 1-1024 KB")
+	}
+	return nil
 }
 
 // Filter lọc danh sách game; trường rỗng hoặc nil là không lọc.
@@ -95,13 +109,20 @@ func activeParam(r *http.Request) (*bool, error) {
 	}
 }
 
-// ActiveByCode trả game đang bật theo code.
+// ActiveByCode trả game đang bật theo code; game đang tắt trả GAME_DISABLED.
 func (s *Service) ActiveByCode(ctx context.Context, code string) (Game, error) {
-	return scan(s.db.Q(ctx).QueryRow(ctx, `SELECT `+columns+` FROM games WHERE code=$1 AND active`, code))
+	g, err := scan(s.db.Q(ctx).QueryRow(ctx, `SELECT `+columns+` FROM games WHERE code=$1`, code))
+	if err != nil {
+		return Game{}, err
+	}
+	if !g.Active {
+		return Game{}, fault.New(fault.Forbidden, "GAME_DISABLED", "this game is currently disabled")
+	}
+	return g, nil
 }
 
-// Create thêm game.
-func (s *Service) Create(ctx context.Context, code, name string) (Game, error) {
+// Create thêm game; maxKB nil dùng mặc định.
+func (s *Service) Create(ctx context.Context, code, name string, maxKB *int) (Game, error) {
 	code = strings.TrimSpace(code)
 	if !codePattern.MatchString(code) {
 		return Game{}, fault.Validation("code", "code must be 1-64 characters of letters, digits, '.', '_' or '-'")
@@ -110,11 +131,19 @@ func (s *Service) Create(ctx context.Context, code, name string) (Game, error) {
 	if err != nil {
 		return Game{}, err
 	}
-	return scan(s.db.Q(ctx).QueryRow(ctx, `INSERT INTO games (code, name) VALUES ($1,$2) RETURNING `+columns, code, name))
+	limit := defaultUserDataKB
+	if maxKB != nil {
+		limit = *maxKB
+	}
+	if err := checkLimit(limit); err != nil {
+		return Game{}, err
+	}
+	return scan(s.db.Q(ctx).QueryRow(ctx,
+		`INSERT INTO games (code, name, max_user_data_kb) VALUES ($1,$2,$3) RETURNING `+columns, code, name, limit))
 }
 
-// Update đổi tên hoặc bật/tắt; code không đổi được.
-func (s *Service) Update(ctx context.Context, id string, name *string, active *bool) (Game, error) {
+// Update đổi tên, bật/tắt hoặc giới hạn user_data; code không đổi được.
+func (s *Service) Update(ctx context.Context, id string, name *string, active *bool, maxKB *int) (Game, error) {
 	if name != nil {
 		v, err := checkName(*name)
 		if err != nil {
@@ -122,9 +151,15 @@ func (s *Service) Update(ctx context.Context, id string, name *string, active *b
 		}
 		name = &v
 	}
+	if maxKB != nil {
+		if err := checkLimit(*maxKB); err != nil {
+			return Game{}, err
+		}
+	}
 	return scan(s.db.Q(ctx).QueryRow(ctx,
-		`UPDATE games SET name=COALESCE($2,name), active=COALESCE($3,active) WHERE id=$1 RETURNING `+columns,
-		id, name, active))
+		`UPDATE games SET name=COALESCE($2,name), active=COALESCE($3,active),
+		 max_user_data_kb=COALESCE($4,max_user_data_kb) WHERE id=$1 RETURNING `+columns,
+		id, name, active, maxKB))
 }
 
 // RegisterAdmin gắn route quản lý game.
@@ -147,39 +182,41 @@ func (s *Service) RegisterAdmin(mux *http.ServeMux, guard httpx.Guard, audit htt
 	}))
 	mux.HandleFunc("POST /api/admin/games", guard.Write(func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
-			Code string `json:"code"`
-			Name string `json:"name"`
+			Code          string `json:"code"`
+			Name          string `json:"name"`
+			MaxUserDataKB *int   `json:"max_user_data_kb"`
 		}
 		err := httpx.Decode(r, &req)
 		var g Game
 		if err == nil {
-			g, err = s.Create(r.Context(), req.Code, req.Name)
+			g, err = s.Create(r.Context(), req.Code, req.Name, req.MaxUserDataKB)
 		}
 		if err != nil {
 			httpx.Error(w, r, err)
 			return
 		}
-		audit.Record(r.Context(), "game.create", "game", g.ID, map[string]any{"code": g.Code})
+		audit.Record(r.Context(), "game.create", "game", g.ID, map[string]any{"code": g.Code, "max_user_data_kb": g.MaxUserDataKB})
 		httpx.Created(w, g)
 	}))
 	mux.HandleFunc("PATCH /api/admin/games/{id}", guard.Write(func(w http.ResponseWriter, r *http.Request) {
 		id, err := httpx.ID(r, "id")
 		var req struct {
-			Name   *string `json:"name"`
-			Active *bool   `json:"active"`
+			Name          *string `json:"name"`
+			Active        *bool   `json:"active"`
+			MaxUserDataKB *int    `json:"max_user_data_kb"`
 		}
 		if err == nil {
 			err = httpx.Decode(r, &req)
 		}
 		var g Game
 		if err == nil {
-			g, err = s.Update(r.Context(), id, req.Name, req.Active)
+			g, err = s.Update(r.Context(), id, req.Name, req.Active, req.MaxUserDataKB)
 		}
 		if err != nil {
 			httpx.Error(w, r, err)
 			return
 		}
-		audit.Record(r.Context(), "game.update", "game", g.ID, map[string]any{"name": g.Name, "active": g.Active})
+		audit.Record(r.Context(), "game.update", "game", g.ID, map[string]any{"name": g.Name, "active": g.Active, "max_user_data_kb": g.MaxUserDataKB})
 		httpx.OK(w, g)
 	}))
 }

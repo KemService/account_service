@@ -2,9 +2,11 @@ package player
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"strings"
 
+	"github.com/KemService/account_service/internal/game"
 	"github.com/KemService/account_service/internal/platform/fault"
 	"github.com/KemService/account_service/internal/platform/httpx"
 )
@@ -15,8 +17,62 @@ type Bans interface {
 	BannedIDs(ctx context.Context) ([]string, error)
 }
 
+// Games tìm game đang bật.
+type Games interface {
+	ActiveByCode(ctx context.Context, code string) (game.Game, error)
+}
+
+// GameBans kiểm tra lệnh cấm của một game.
+type GameBans interface {
+	CheckGame(ctx context.Context, playerID, gameID string) error
+}
+
+// maxDataBody đủ cho giới hạn lớn nhất của game (1024 KB) kèm khoảng trắng.
+const maxDataBody = 2 << 20
+
+type userDataBody struct {
+	UserData json.RawMessage `json:"user_data"`
+}
+
+// ownGame trả game trong đường dẫn nếu đang bật và người chơi không bị ban ở đó.
+func ownGame(r *http.Request, games Games, bans GameBans) (game.Game, error) {
+	g, err := games.ActiveByCode(r.Context(), r.PathValue("game_code"))
+	if err != nil {
+		return g, err
+	}
+	return g, bans.CheckGame(r.Context(), httpx.ActorFrom(r.Context()).ID, g.ID)
+}
+
 // RegisterPublic gắn route của người chơi; guard yêu cầu access token hợp lệ.
-func (s *Service) RegisterPublic(mux *http.ServeMux, guard func(http.HandlerFunc) http.HandlerFunc) {
+func (s *Service) RegisterPublic(mux *http.ServeMux, guard func(http.HandlerFunc) http.HandlerFunc, games Games, bans GameBans) {
+	mux.HandleFunc("GET /api/v1/me/data/{game_code}", guard(func(w http.ResponseWriter, r *http.Request) {
+		g, err := ownGame(r, games, bans)
+		var data json.RawMessage
+		if err == nil {
+			data, err = s.UserData(r.Context(), httpx.ActorFrom(r.Context()).ID, g.ID)
+		}
+		if err != nil {
+			httpx.Error(w, r, err)
+			return
+		}
+		httpx.OK(w, userDataBody{data})
+	}))
+	mux.HandleFunc("PUT /api/v1/me/data/{game_code}", guard(func(w http.ResponseWriter, r *http.Request) {
+		g, err := ownGame(r, games, bans)
+		var req userDataBody
+		if err == nil {
+			err = httpx.DecodeLimit(r, &req, maxDataBody)
+		}
+		var data json.RawMessage
+		if err == nil {
+			data, err = s.SaveUserData(r.Context(), httpx.ActorFrom(r.Context()).ID, g.ID, req.UserData, g.MaxUserDataKB)
+		}
+		if err != nil {
+			httpx.Error(w, r, err)
+			return
+		}
+		httpx.OK(w, userDataBody{data})
+	}))
 	mux.HandleFunc("GET /api/v1/me", guard(func(w http.ResponseWriter, r *http.Request) {
 		p, err := s.Get(r.Context(), httpx.ActorFrom(r.Context()).ID)
 		if err != nil {

@@ -7,6 +7,14 @@ import { InfiniteFooter, useInfinite } from '../components/useInfinite'
 
 const status = (g: Game) => (g.active ? <Badge tone="ok">Active</Badge> : <Badge>Disabled</Badge>)
 
+// API nhận giới hạn ở dạng số, FormData chỉ có chuỗi.
+const gameBody = (d: FormData) => ({ ...Object.fromEntries(d), max_user_data_kb: Number(d.get('max_user_data_kb')) })
+
+const LimitField = ({ defaultValue }: { defaultValue: number }) => (
+  <Field label="Max user data (KB)" name="max_user_data_kb" type="number" min={1} max={1024} required
+    defaultValue={defaultValue} />
+)
+
 export function Games({ canWrite }: { canWrite: boolean }) {
   const filters = useFilters()
   const games = useInfinite<Game>(`/games?${filters.query}`)
@@ -51,9 +59,10 @@ export function Games({ canWrite }: { canWrite: boolean }) {
       {adding && (
         <Drawer title={<strong>Add a game</strong>} onClose={() => setAdding(false)}>
           <Form reset submit="Add game" icon={Plus} success="Game added."
-            onSubmit={async (d) => { await api('POST', '/games', Object.fromEntries(d)); games.reload() }}>
+            onSubmit={async (d) => { await api('POST', '/games', gameBody(d)); games.reload() }}>
             <Field label="Game code (same value as in Matchmaking)" icon={Hash} name="code" required maxLength={64} />
             <Field label="Name" icon={Gamepad2} name="name" required maxLength={128} />
+            <LimitField defaultValue={512} />
           </Form>
         </Drawer>
       )}
@@ -62,15 +71,17 @@ export function Games({ canWrite }: { canWrite: boolean }) {
         <Drawer title={<><strong>{current.name}</strong>{status(current)}</>} onClose={() => setSelected(undefined)}>
           <dl className="facts">
             <dt>Code</dt><dd><code>{current.code}</code></dd>
+            <dt>Max user data</dt><dd>{current.max_user_data_kb} KB</dd>
           </dl>
           {canWrite ? (
             <>
               <Switch label="Players can sign in to this game" checked={current.active} disabled={toggle.busy}
                 onChange={(active) => void toggle.run(() => update(current.id, { active }))} />
               {toggle.status}
-              <Form key={current.id} submit="Rename" icon={Save} success="Saved."
-                onSubmit={(d) => update(current.id, Object.fromEntries(d))}>
+              <Form key={current.id} submit="Save" icon={Save} success="Saved."
+                onSubmit={(d) => update(current.id, gameBody(d))}>
                 <Field label="Name" name="name" defaultValue={current.name} required maxLength={128} />
+                <LimitField defaultValue={current.max_user_data_kb} />
               </Form>
             </>
           ) : <p className="muted">You have read-only access.</p>}

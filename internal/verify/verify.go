@@ -69,10 +69,6 @@ func (s *Service) Verify(ctx context.Context, accessToken, gameCode string) (Res
 	}
 	g, err := s.Games.ActiveByCode(ctx, gameCode)
 	if err != nil {
-		var f *fault.Error
-		if errors.As(err, &f) && f.Kind == fault.NotFound {
-			return Result{}, fault.New(fault.Invalid, "INVALID_REQUEST", "unknown or inactive game_code")
-		}
 		return Result{}, err
 	}
 	if err := s.Bans.CheckGame(ctx, playerID, g.ID); err != nil {

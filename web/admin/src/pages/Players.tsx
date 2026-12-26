@@ -3,7 +3,7 @@ import { Users } from 'lucide-react'
 import { PlayerDrawer, PlayerFilters, PlayerTable, usePlayerList } from '../components/player'
 import { PageHeader } from '../components/ui'
 
-export function Players() {
+export function Players({ canWrite }: { canWrite: boolean }) {
   const [selected, setSelected] = useState('')
   const list = usePlayerList()
   return (
@@ -12,7 +12,7 @@ export function Players() {
         <PlayerFilters filters={list.filters} />
       </PageHeader>
       <PlayerTable {...list} onOpen={(p) => setSelected(p.id)} />
-      {selected && <PlayerDrawer id={selected} onClose={() => setSelected('')} />}
+      {selected && <PlayerDrawer id={selected} canWrite={canWrite} onClose={() => setSelected('')} />}
     </>
   )
 }

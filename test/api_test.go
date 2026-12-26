@@ -209,12 +209,14 @@ func TestPlayerSessionsAndContract(t *testing.T) {
 	expect(t, call(t, c, "POST", auth, "wrong", m{"access_token": access, "game_code": "chess"}), 401, "UNAUTHORIZED")
 	expect(t, verify(access, ""), 400, "INVALID_REQUEST")
 	expect(t, verify("nope", "chess"), 403, "INVALID_TOKEN")
-	expect(t, verify(access, "unknown"), 400, "INVALID_REQUEST")
+	if r := expect(t, verify(access, "unknown"), 404, "NOT_FOUND"); string(r.Data) != "null" {
+		t.Fatalf("data = %s", r.Data)
+	}
 	got := expect(t, verify(access, "chess"), 200, "OK")
 	if want := fmt.Sprintf(`{"user_id":"%s","user_data":{}}`, first.Player.ID); string(got.Data) != want {
 		t.Fatalf("data = %s", got.Data)
 	}
-	// user_data chưa có API ghi nên chèn thẳng vào DB.
+	// Chèn thẳng vào DB; API ghi được test ở TestUserData.
 	if _, err := e.db.Pool.Exec(context.Background(),
 		`INSERT INTO player_game_data (player_id, game_id, user_data) VALUES ($1,$2,'{"mmr":1500}')`,
 		first.Player.ID, game.ID); err != nil {
@@ -223,7 +225,7 @@ func TestPlayerSessionsAndContract(t *testing.T) {
 	// Admin chỉ được xem người chơi: không route nào cho sửa, kể cả root.
 	target := adm + "/players/" + first.Player.ID
 	for _, c := range []struct{ method, path string }{
-		{"PATCH", ""}, {"PUT", "/data/" + game.ID}, {"POST", "/password"}, {"DELETE", "/sessions"},
+		{"PATCH", ""}, {"PUT", "/data/" + game.ID}, {"POST", "/password"},
 	} {
 		expect(t, call(t, root, c.method, target+c.path, "", m{}), 404, "NOT_FOUND")
 	}
@@ -549,4 +551,139 @@ func TestServiceKeys(t *testing.T) {
 	// Thu quyền có hiệu lực ngay.
 	expect(t, call(t, root, "PATCH", permissions, "", m{"can_manage_keys": false}), 200, "OK")
 	denied()
+}
+
+func TestUserData(t *testing.T) {
+	e := setup(t)
+	c := http.DefaultClient
+	root := browser(t)
+	api := e.public.URL + "/api/v1"
+	adm := e.admin.URL + "/api/admin"
+	expect(t, call(t, root, "POST", adm+"/auth/login", "", m{"username": "root", "password": "root-password"}), 200, "OK")
+	register := func(name string) tokens {
+		t.Helper()
+		return decode[tokens](t, expect(t, call(t, c, "POST", api+"/auth/register", "", m{"username": name, "password": "password-1"}), 201, "OK"))
+	}
+	one, two := register("player_one"), register("player_two")
+
+	type gameRow struct {
+		ID    string `json:"id"`
+		Limit int    `json:"max_user_data_kb"`
+	}
+	chess := decode[gameRow](t, expect(t, call(t, root, "POST", adm+"/games", "", m{"code": "chess", "name": "Chess"}), 201, "OK"))
+	if chess.Limit != 512 {
+		t.Fatalf("default limit = %d", chess.Limit)
+	}
+	for _, kb := range []int{0, 1025} {
+		expect(t, call(t, root, "POST", adm+"/games", "", m{"code": "bad", "name": "Bad", "max_user_data_kb": kb}), 400, "VALIDATION_ERROR")
+		expect(t, call(t, root, "PATCH", adm+"/games/"+chess.ID, "", m{"max_user_data_kb": kb}), 400, "VALIDATION_ERROR")
+	}
+	expect(t, call(t, root, "PATCH", adm+"/games/"+chess.ID, "", m{"max_user_data_kb": 1}), 200, "OK")
+
+	target := api + "/me/data/chess"
+	read := func(token, want string) {
+		t.Helper()
+		r := expect(t, call(t, c, "GET", target, token, nil), 200, "OK")
+		if string(r.Data) != `{"user_data":`+want+`}` {
+			t.Fatalf("data = %s", r.Data)
+		}
+	}
+	put := func(token string, data any) response {
+		t.Helper()
+		return call(t, c, "PUT", target, token, m{"user_data": data})
+	}
+	read(one.AccessToken, `{}`)
+	expect(t, put(one.AccessToken, m{"level": 1}), 200, "OK")
+	expect(t, put(one.AccessToken, m{"mmr": 1500}), 200, "OK")
+	read(one.AccessToken, `{"mmr":1500}`)
+	read(two.AccessToken, `{}`)
+
+	for _, bad := range []any{nil, 1, "text", []int{1}, m{"a": "\x00"}} {
+		expect(t, put(one.AccessToken, bad), 400, "VALIDATION_ERROR")
+	}
+	expect(t, call(t, c, "PUT", target, one.AccessToken, m{}), 400, "VALIDATION_ERROR")
+	expect(t, call(t, c, "PUT", target, one.AccessToken, "text"), 400, "INVALID_REQUEST")
+
+	// {"a":"..."} dài đúng n byte.
+	sized := func(n int) m { return m{"a": strings.Repeat("x", n-len(`{"a":""}`))} }
+	expect(t, put(one.AccessToken, sized(1025)), 400, "VALIDATION_ERROR")
+	read(one.AccessToken, `{"mmr":1500}`)
+	expect(t, put(one.AccessToken, sized(1024)), 200, "OK")
+	// Game cho phép lớn hơn thì body cũng được vượt 64 KB.
+	expect(t, call(t, root, "PATCH", adm+"/games/"+chess.ID, "", m{"max_user_data_kb": 1024}), 200, "OK")
+	expect(t, put(one.AccessToken, sized(1024*1024)), 200, "OK")
+	expect(t, put(one.AccessToken, m{"mmr": 1500}), 200, "OK")
+
+	expect(t, call(t, c, "GET", target, "", nil), 401, "INVALID_TOKEN")
+	expect(t, call(t, c, "GET", api+"/me/data/unknown", one.AccessToken, nil), 404, "NOT_FOUND")
+
+	secret := createKey(t, root, adm, "matchmaking").SecretKey
+	verify := func() response {
+		return call(t, c, "POST", e.internal.URL+"/internal/users/authenticate", secret,
+			m{"access_token": one.AccessToken, "game_code": "chess"})
+	}
+	if r := expect(t, verify(), 200, "OK"); !bytes.Contains(r.Data, []byte(`"mmr":1500`)) {
+		t.Fatalf("data = %s", r.Data)
+	}
+
+	expect(t, call(t, root, "PATCH", adm+"/games/"+chess.ID, "", m{"active": false}), 200, "OK")
+	expect(t, call(t, c, "GET", target, one.AccessToken, nil), 403, "GAME_DISABLED")
+	expect(t, put(one.AccessToken, m{"mmr": 9999}), 403, "GAME_DISABLED")
+	if r := expect(t, verify(), 403, "GAME_DISABLED"); string(r.Data) != "null" {
+		t.Fatalf("data = %s", r.Data)
+	}
+	expect(t, call(t, root, "PATCH", adm+"/games/"+chess.ID, "", m{"active": true}), 200, "OK")
+	read(one.AccessToken, `{"mmr":1500}`)
+
+	expect(t, call(t, root, "POST", adm+"/players/"+one.Player.ID+"/bans", "", m{"game_id": chess.ID, "reason": "cheating"}), 201, "OK")
+	expect(t, call(t, c, "GET", target, one.AccessToken, nil), 403, "USER_BANNED")
+	expect(t, put(one.AccessToken, m{"mmr": 9999}), 403, "USER_BANNED")
+}
+
+func TestAdminRevokesPlayerSessions(t *testing.T) {
+	e := setup(t)
+	c := http.DefaultClient
+	root, staff := browser(t), browser(t)
+	api := e.public.URL + "/api/v1"
+	adm := e.admin.URL + "/api/admin"
+	expect(t, call(t, root, "POST", adm+"/auth/login", "", m{"username": "root", "password": "root-password"}), 200, "OK")
+	user := decode[item](t, expect(t, call(t, staff, "POST", adm+"/auth/register", "", m{
+		"username": "staff", "password": "staff-password", "display_name": "Staff", "email": "staff@example.com",
+	}), 201, "OK"))
+	expect(t, call(t, root, "POST", adm+"/admins/"+user.ID+"/approve", "", nil), 200, "OK")
+
+	cred := m{"username": "player_one", "password": "password-1"}
+	first := decode[tokens](t, expect(t, call(t, c, "POST", api+"/auth/register", "", cred), 201, "OK"))
+	second := decode[tokens](t, expect(t, call(t, c, "POST", api+"/auth/login", "", cred), 200, "OK"))
+	other := decode[tokens](t, expect(t, call(t, c, "POST", api+"/auth/register", "",
+		m{"username": "player_two", "password": "password-1"}), 201, "OK"))
+
+	sessions := adm + "/players/" + first.Player.ID + "/sessions"
+	current := decode[[]item](t, expect(t, call(t, c, "GET", api+"/auth/sessions", second.AccessToken, nil), 200, "OK"))
+	var secondID string
+	for _, s := range current {
+		if s.Current {
+			secondID = s.ID
+		}
+	}
+	// Chỉ quyền đọc thì không đăng xuất được.
+	expect(t, call(t, staff, "DELETE", sessions+"/"+secondID, "", nil), 403, "FORBIDDEN")
+	expect(t, call(t, staff, "DELETE", sessions, "", nil), 403, "FORBIDDEN")
+	// Phiên không thuộc người chơi này.
+	expect(t, call(t, root, "DELETE", adm+"/players/"+other.Player.ID+"/sessions/"+secondID, "", nil), 404, "NOT_FOUND")
+
+	expect(t, call(t, root, "DELETE", sessions+"/"+secondID, "", nil), 200, "OK")
+	expect(t, call(t, c, "GET", api+"/me", second.AccessToken, nil), 401, "INVALID_TOKEN")
+	expect(t, call(t, c, "GET", api+"/me", first.AccessToken, nil), 200, "OK")
+	expect(t, call(t, root, "DELETE", sessions, "", nil), 200, "OK")
+	expect(t, call(t, c, "GET", api+"/me", first.AccessToken, nil), 401, "INVALID_TOKEN")
+	expect(t, call(t, c, "POST", api+"/auth/refresh", "", m{"refresh_token": first.RefreshToken}), 401, "INVALID_TOKEN")
+	expect(t, call(t, c, "GET", api+"/me", other.AccessToken, nil), 200, "OK")
+
+	actions := decode[[]string](t, expect(t, call(t, root, "GET", adm+"/audit-logs/actions", "", nil), 200, "OK"))
+	for _, want := range []string{"player.session.revoke", "player.session.revoke_all"} {
+		if !slices.Contains(actions, want) {
+			t.Errorf("actions = %v, missing %s", actions, want)
+		}
+	}
 }

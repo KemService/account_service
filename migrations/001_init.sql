@@ -38,6 +38,8 @@ CREATE TABLE games (
     code       text NOT NULL UNIQUE,
     name       text NOT NULL,
     active     boolean NOT NULL DEFAULT true,
+    -- Giới hạn kích thước user_data (KB) của mỗi người chơi trong game.
+    max_user_data_kb integer NOT NULL DEFAULT 512 CHECK (max_user_data_kb BETWEEN 1 AND 1024),
     created_at timestamptz NOT NULL DEFAULT now()
 );
 

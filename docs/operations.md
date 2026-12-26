@@ -8,7 +8,7 @@ Biến môi trường được liệt kê trong [`.env.example`](../.env.example
 
 ## Tài khoản Admin
 
-- Với người chơi, admin chỉ xem hồ sơ, game data và phiên; quyền ghi dùng để ban/gỡ ban và quản lý game.
+- Với người chơi, admin chỉ xem hồ sơ và game data; quyền ghi dùng để ban/gỡ ban, đăng xuất phiên và quản lý game.
 - Root được tạo lần đầu từ `ADMIN_INIT_*`; đổi mật khẩu trong **My account**.
 - Admin mới tự đăng ký, ở trạng thái `pending` cho đến khi root duyệt. Từ chối là xóa.
 - Tài khoản đã duyệt có quyền đọc; root bật thêm quyền ghi, hoặc khóa tài khoản.
@@ -24,7 +24,7 @@ Biến môi trường được liệt kê trong [`.env.example`](../.env.example
 
 - Chạy **một instance**: bộ đếm giới hạn tần suất nằm trong bộ nhớ.
 - Chưa có khôi phục mật khẩu cho người chơi; admin không đặt lại được.
-- Chưa có API ghi `user_data`; admin chỉ xem.
+- `user_data` do client của người chơi ghi và dịch vụ không kiểm tra nội dung: đừng tin nó để xếp trận, tính thưởng hay tiền trong game.
 - Đặt reverse proxy HTTPS trước cổng `8090` khi ra Internet.
 
 ## Phát triển
