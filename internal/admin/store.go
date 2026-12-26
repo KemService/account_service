@@ -61,16 +61,19 @@ func (s store) byUsername(ctx context.Context, username string) (User, error) {
 	return s.one(ctx, `SELECT `+columns+` FROM admin_users WHERE lower(username)=lower($1)`, username)
 }
 
-// list trả tài khoản theo trạng thái; status rỗng là mọi trạng thái, pending xếp trước.
-func (s store) list(ctx context.Context, status string, page httpx.Page) ([]User, int, error) {
-	const where = ` FROM admin_users WHERE ($1='' OR status=$1)`
+// list trả tài khoản khớp bộ lọc, pending xếp trước.
+func (s store) list(ctx context.Context, f Filter, page httpx.Page) ([]User, int, error) {
+	const where = ` FROM admin_users WHERE ($1='' OR status=$1)
+		AND (username ILIKE $2 OR display_name ILIKE $2) AND email ILIKE $3
+		AND ($4='' OR $4 = CASE WHEN is_root THEN 'root' WHEN can_write THEN 'editor' ELSE 'readonly' END)`
+	args := []any{f.Status, postgres.Contains(f.User), postgres.Contains(f.Email), f.Role}
 	var total int
-	if err := s.db.Q(ctx).QueryRow(ctx, `SELECT count(*)`+where, status).Scan(&total); err != nil {
+	if err := s.db.Q(ctx).QueryRow(ctx, `SELECT count(*)`+where, args...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
 	rows, err := s.db.Q(ctx).Query(ctx,
-		`SELECT `+columns+where+` ORDER BY (status='pending') DESC, created_at, id LIMIT $2 OFFSET $3`,
-		status, page.Size, page.Offset())
+		`SELECT `+columns+where+` ORDER BY (status='pending') DESC, created_at, id LIMIT $5 OFFSET $6`,
+		append(args, page.Size, page.Offset())...)
 	if err != nil {
 		return nil, 0, err
 	}

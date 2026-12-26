@@ -2,6 +2,7 @@ package admin
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/KemService/account_service/internal/platform/fault"
 	"github.com/KemService/account_service/internal/platform/httpx"
@@ -107,7 +108,14 @@ func (s *Service) Register(mux *http.ServeMux) {
 
 	mux.HandleFunc("GET /api/admin/admins", s.root(func(w http.ResponseWriter, r *http.Request) {
 		page := httpx.ParsePage(r)
-		items, total, err := s.List(r.Context(), r.URL.Query().Get("status"), page)
+		q := r.URL.Query()
+		filter := Filter{
+			Status: q.Get("status"),
+			User:   strings.TrimSpace(q.Get("user")),
+			Email:  strings.TrimSpace(q.Get("email")),
+			Role:   q.Get("role"),
+		}
+		items, total, err := s.List(r.Context(), filter, page)
 		reply(w, r, httpx.List[User]{Items: items, Total: total, Page: page}, err)
 	}))
 	target := func(pattern string, fn func(*http.Request, string) (any, error)) {

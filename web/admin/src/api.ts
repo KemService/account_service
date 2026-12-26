@@ -35,7 +35,10 @@ export type Ban = {
 export type Session = {
   id: string; ip: string; user_agent: string; created_at: string; last_used_at: string; current: boolean
 }
-export type GameData = { game_id: string; user_data: unknown }
+export type BanEntry = Ban & { player_id: string; username: string }
+export type GameData = {
+  id: string; player_id: string; username: string; game_id: string; user_data: unknown; updated_at: string
+}
 export type AuditEntry = {
   id: number; actor_name: string; action: string; target_type: string; target_id: string
   details: unknown; ip: string; created_at: string
@@ -43,3 +46,14 @@ export type AuditEntry = {
 export type List<T> = { items: T[]; total: number; page: number; page_size: number }
 
 export const time = (v: string | null) => (v ? new Date(v).toLocaleString('en-GB') : '—')
+
+
+// allGames gom mọi trang game cho ô chọn phạm vi ban và tra tên game.
+export async function allGames() {
+  const games: Game[] = []
+  for (let page = 1; ; page++) {
+    const result = await api<List<Game>>('GET', `/games?page=${page}&page_size=100`)
+    games.push(...result.items)
+    if (result.items.length === 0 || games.length >= result.total) return games
+  }
+}

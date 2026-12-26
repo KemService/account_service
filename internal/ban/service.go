@@ -74,6 +74,16 @@ func (s *Service) Banned(ctx context.Context, playerIDs []string) (map[string]bo
 	return out, nil
 }
 
+// BannedIDs trả id mọi người chơi đang bị ban, toàn cục hoặc theo game.
+func (s *Service) BannedIDs(ctx context.Context) ([]string, error) {
+	rows, err := s.db.Q(ctx).Query(ctx, `SELECT DISTINCT player_id::text FROM bans WHERE `+activeCond)
+	if err != nil {
+		return nil, err
+	}
+	// CollectRows luôn trả slice khác nil, kể cả khi không có dòng nào.
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
 // List trả lịch sử ban của người chơi.
 func (s *Service) List(ctx context.Context, playerID string) ([]Ban, error) {
 	rows, err := s.db.Q(ctx).Query(ctx, `SELECT `+columns+` FROM bans WHERE player_id=$1 ORDER BY created_at DESC, id`, playerID)
@@ -81,6 +91,60 @@ func (s *Service) List(ctx context.Context, playerID string) ([]Ban, error) {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Ban, error) { return scan(r) })
+}
+
+// Players là phần dữ liệu người chơi mà lịch sử ban cần.
+type Players interface {
+	Usernames(ctx context.Context, ids []string) (map[string]string, error)
+}
+
+// Search trả lịch sử ban của mọi người chơi, mới nhất trước.
+func (s *Service) Search(ctx context.Context, players Players, f Filter, page httpx.Page) ([]Entry, int, error) {
+	if f.PlayerID != "" && !httpx.IsUUID(f.PlayerID) {
+		return nil, 0, fault.Validation("player_id", "unknown player")
+	}
+	if f.GameID != "" && !httpx.IsUUID(f.GameID) {
+		return nil, 0, fault.Validation("game_id", "unknown game")
+	}
+	switch f.Status {
+	case "", "active", "lifted", "expired":
+	default:
+		return nil, 0, fault.Validation("status", "status must be active, lifted or expired")
+	}
+	const where = ` FROM bans WHERE ($1 = '' OR player_id::text = lower($1))
+		AND ($2 = '' OR game_id::text = lower($2))
+		AND CASE $3 WHEN 'active' THEN ` + activeCond + `
+			WHEN 'lifted' THEN lifted_at IS NOT NULL
+			WHEN 'expired' THEN lifted_at IS NULL AND expires_at <= now()
+			ELSE true END
+		AND ($4::timestamptz IS NULL OR created_at >= $4) AND ($5::timestamptz IS NULL OR created_at < $5)`
+	args := []any{f.PlayerID, f.GameID, f.Status, f.From, f.To}
+	var total int
+	if err := s.db.Q(ctx).QueryRow(ctx, `SELECT count(*)`+where, args...).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+	rows, err := s.db.Q(ctx).Query(ctx, `SELECT `+columns+where+` ORDER BY created_at DESC, id LIMIT $6 OFFSET $7`,
+		append(args, page.Size, page.Offset())...)
+	if err != nil {
+		return nil, 0, err
+	}
+	bans, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Ban, error) { return scan(r) })
+	if err != nil {
+		return nil, 0, err
+	}
+	playerIDs := make([]string, len(bans))
+	for i, b := range bans {
+		playerIDs[i] = b.PlayerID
+	}
+	names, err := players.Usernames(ctx, playerIDs)
+	if err != nil {
+		return nil, 0, err
+	}
+	entries := make([]Entry, len(bans))
+	for i, b := range bans {
+		entries[i] = Entry{Ban: b, Username: names[b.PlayerID]}
+	}
+	return entries, total, nil
 }
 
 // Request là dữ liệu tạo lệnh ban. DurationHours = 0 là vĩnh viễn.

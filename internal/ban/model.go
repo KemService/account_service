@@ -22,6 +22,20 @@ type Ban struct {
 	Active    bool       `json:"active"`
 }
 
+// Filter lọc lịch sử ban ở trang Admin; trường rỗng là không lọc.
+type Filter struct {
+	PlayerID string     // chỉ lệnh ban của người chơi này
+	GameID   string     // chỉ lệnh ban của game này
+	Status   string     // active, lifted hoặc expired
+	From, To *time.Time // ngày ban trong khoảng [From, To)
+}
+
+// Entry là một dòng lịch sử ban kèm username người chơi.
+type Entry struct {
+	Ban
+	Username string `json:"username"`
+}
+
 // Notice là phần người chơi được biết.
 type Notice struct {
 	Reason    string     `json:"reason"`

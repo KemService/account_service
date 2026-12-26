@@ -55,13 +55,44 @@ func checkName(name string) (string, error) {
 	return name, nil
 }
 
-// List trả mọi game.
-func (s *Service) List(ctx context.Context) ([]Game, error) {
-	rows, err := s.db.Q(ctx).Query(ctx, `SELECT `+columns+` FROM games ORDER BY name, code`)
-	if err != nil {
-		return nil, err
+// Filter lọc danh sách game; trường rỗng hoặc nil là không lọc.
+type Filter struct {
+	Search string // chuỗi con của tên hoặc code
+	Name   string // chuỗi con của tên
+	Code   string // chuỗi con của code
+	Active *bool
+}
+
+// List trả game khớp bộ lọc, theo tên.
+func (s *Service) List(ctx context.Context, f Filter, page httpx.Page) ([]Game, int, error) {
+	const where = ` FROM games WHERE (name ILIKE $1 OR code ILIKE $1) AND ($2::boolean IS NULL OR active = $2)
+		AND name ILIKE $3 AND code ILIKE $4`
+	args := []any{postgres.Contains(strings.TrimSpace(f.Search)), f.Active,
+		postgres.Contains(strings.TrimSpace(f.Name)), postgres.Contains(strings.TrimSpace(f.Code))}
+	var total int
+	if err := s.db.Q(ctx).QueryRow(ctx, `SELECT count(*)`+where, args...).Scan(&total); err != nil {
+		return nil, 0, err
 	}
-	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Game, error) { return scan(r) })
+	rows, err := s.db.Q(ctx).Query(ctx, `SELECT `+columns+where+` ORDER BY name, code LIMIT $5 OFFSET $6`,
+		append(args, page.Size, page.Offset())...)
+	if err != nil {
+		return nil, 0, err
+	}
+	items, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Game, error) { return scan(r) })
+	return items, total, err
+}
+
+// activeParam đọc status: rỗng, active hoặc disabled.
+func activeParam(r *http.Request) (*bool, error) {
+	switch status := r.URL.Query().Get("status"); status {
+	case "":
+		return nil, nil
+	case "active", "disabled":
+		active := status == "active"
+		return &active, nil
+	default:
+		return nil, fault.Validation("status", "status must be active or disabled")
+	}
 }
 
 // ActiveByCode trả game đang bật theo code.
@@ -99,12 +130,20 @@ func (s *Service) Update(ctx context.Context, id string, name *string, active *b
 // RegisterAdmin gắn route quản lý game.
 func (s *Service) RegisterAdmin(mux *http.ServeMux, guard httpx.Guard, audit httpx.Auditor) {
 	mux.HandleFunc("GET /api/admin/games", guard.Read(func(w http.ResponseWriter, r *http.Request) {
-		list, err := s.List(r.Context())
+		page := httpx.ParsePage(r)
+		active, err := activeParam(r)
 		if err != nil {
 			httpx.Error(w, r, err)
 			return
 		}
-		httpx.OK(w, list)
+		q := r.URL.Query()
+		filter := Filter{Search: q.Get("q"), Name: q.Get("name"), Code: q.Get("code"), Active: active}
+		items, total, err := s.List(r.Context(), filter, page)
+		if err != nil {
+			httpx.Error(w, r, err)
+			return
+		}
+		httpx.OK(w, httpx.List[Game]{Items: items, Total: total, Page: page})
 	}))
 	mux.HandleFunc("POST /api/admin/games", guard.Write(func(w http.ResponseWriter, r *http.Request) {
 		var req struct {

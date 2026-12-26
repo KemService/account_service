@@ -3,13 +3,16 @@ package player
 import (
 	"context"
 	"net/http"
+	"strings"
 
+	"github.com/KemService/account_service/internal/platform/fault"
 	"github.com/KemService/account_service/internal/platform/httpx"
 )
 
 // Bans cho biết người chơi nào đang bị ban.
 type Bans interface {
 	Banned(ctx context.Context, playerIDs []string) (map[string]bool, error)
+	BannedIDs(ctx context.Context) ([]string, error)
 }
 
 // RegisterPublic gắn route của người chơi; guard yêu cầu access token hợp lệ.
@@ -58,11 +61,56 @@ func withBans(ctx context.Context, bans Bans, players ...Player) ([]adminView, e
 	return views, nil
 }
 
+// adminFilter đọc q, id, name, email, status (active, banned), from và to.
+func adminFilter(r *http.Request, bans Bans) (Filter, error) {
+	q := r.URL.Query()
+	f := Filter{
+		Search: q.Get("q"),
+		ID:     strings.TrimSpace(q.Get("id")),
+		Name:   strings.TrimSpace(q.Get("name")),
+		Email:  strings.TrimSpace(q.Get("email")),
+	}
+	var err error
+	if f.From, err = httpx.QueryTime(r, "from"); err != nil {
+		return f, err
+	}
+	if f.To, err = httpx.QueryTime(r, "to"); err != nil {
+		return f, err
+	}
+	switch r.URL.Query().Get("status") {
+	case "":
+	case "banned":
+		f.Only, err = bans.BannedIDs(r.Context())
+	case "active":
+		f.Except, err = bans.BannedIDs(r.Context())
+	default:
+		err = fault.Validation("status", "status must be active or banned")
+	}
+	return f, err
+}
+
+// dataFilter đọc player_id, game_id, from và to.
+func dataFilter(r *http.Request) (DataFilter, error) {
+	q := r.URL.Query()
+	f := DataFilter{PlayerID: q.Get("player_id"), GameID: q.Get("game_id")}
+	var err error
+	if f.From, err = httpx.QueryTime(r, "from"); err != nil {
+		return f, err
+	}
+	f.To, err = httpx.QueryTime(r, "to")
+	return f, err
+}
+
 // RegisterAdmin gắn route admin xem người chơi. Admin không sửa hồ sơ hay user_data.
 func (s *Service) RegisterAdmin(mux *http.ServeMux, guard httpx.Guard, bans Bans) {
 	mux.HandleFunc("GET /api/admin/players", guard.Read(func(w http.ResponseWriter, r *http.Request) {
 		page := httpx.ParsePage(r)
-		players, total, err := s.List(r.Context(), r.URL.Query().Get("q"), page)
+		filter, err := adminFilter(r, bans)
+		if err != nil {
+			httpx.Error(w, r, err)
+			return
+		}
+		players, total, err := s.List(r.Context(), filter, page)
 		if err != nil {
 			httpx.Error(w, r, err)
 			return
@@ -73,6 +121,21 @@ func (s *Service) RegisterAdmin(mux *http.ServeMux, guard httpx.Guard, bans Bans
 			return
 		}
 		httpx.OK(w, httpx.List[adminView]{Items: views, Total: total, Page: page})
+	}))
+
+	mux.HandleFunc("GET /api/admin/game-data", guard.Read(func(w http.ResponseWriter, r *http.Request) {
+		page := httpx.ParsePage(r)
+		filter, err := dataFilter(r)
+		var entries []DataEntry
+		var total int
+		if err == nil {
+			entries, total, err = s.ListData(r.Context(), filter, page)
+		}
+		if err != nil {
+			httpx.Error(w, r, err)
+			return
+		}
+		httpx.OK(w, httpx.List[DataEntry]{Items: entries, Total: total, Page: page})
 	}))
 
 	mux.HandleFunc("GET /api/admin/players/{id}/data", guard.Read(func(w http.ResponseWriter, r *http.Request) {

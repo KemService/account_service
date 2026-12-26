@@ -29,6 +29,21 @@ type User struct {
 	PasswordHash string     `json:"-"`
 }
 
+// Vai trò dùng để lọc, suy ra từ is_root và can_write.
+const (
+	RoleRoot     = "root"
+	RoleEditor   = "editor"
+	RoleReadOnly = "readonly"
+)
+
+// Filter lọc danh sách tài khoản admin; trường rỗng là không lọc.
+type Filter struct {
+	Status string
+	User   string // chuỗi con của username hoặc tên
+	Email  string // chuỗi con của email
+	Role   string // RoleRoot, RoleEditor hoặc RoleReadOnly
+}
+
 // Session là một trình duyệt đang đăng nhập.
 type Session struct {
 	ID         string    `json:"id"`

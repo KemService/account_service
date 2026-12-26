@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/KemService/account_service/internal/platform/fault"
 )
@@ -69,6 +70,19 @@ func ParsePage(r *http.Request) Page {
 		size = 20
 	}
 	return Page{Number: number, Size: size}
+}
+
+// QueryTime đọc tham số thời gian RFC 3339; không truyền thì trả nil.
+func QueryTime(r *http.Request, name string) (*time.Time, error) {
+	v := r.URL.Query().Get(name)
+	if v == "" {
+		return nil, nil
+	}
+	t, err := time.Parse(time.RFC3339, v)
+	if err != nil {
+		return nil, fault.Validation(name, name+" must be an RFC 3339 time")
+	}
+	return &t, nil
 }
 
 // Bearer trả token trong header Authorization, rỗng nếu không có.

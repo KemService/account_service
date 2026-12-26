@@ -69,7 +69,7 @@ func Build(ctx context.Context, cfg *config.Config, db *postgres.DB) (Handlers, 
 	players.RegisterAdmin(api, admins, bans)
 	sessions.RegisterAdmin(api, admins)
 	games.RegisterAdmin(api, admins, auditLog)
-	bans.RegisterAdmin(api, admins, auditLog)
+	bans.RegisterAdmin(api, admins, auditLog, players)
 	auditLog.RegisterAdmin(api, admins)
 	api.HandleFunc("/", httpx.NotFound)
 

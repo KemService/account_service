@@ -3,7 +3,6 @@ package player
 import (
 	"context"
 	"encoding/json"
-	"strings"
 
 	"github.com/jackc/pgx/v5"
 
@@ -55,15 +54,19 @@ func (s store) update(ctx context.Context, id string, p Profile) (Player, error)
 		id, p.DisplayName, p.Email))
 }
 
-func (s store) list(ctx context.Context, search string, page httpx.Page) ([]Player, int, error) {
-	pattern := "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(search) + "%"
-	const where = ` FROM players WHERE username ILIKE $1 OR display_name ILIKE $1 OR email ILIKE $1`
+func (s store) list(ctx context.Context, f Filter, page httpx.Page) ([]Player, int, error) {
+	const where = ` FROM players WHERE (username ILIKE $1 OR display_name ILIKE $1 OR email ILIKE $1)
+		AND ($2::timestamptz IS NULL OR created_at >= $2) AND ($3::timestamptz IS NULL OR created_at < $3)
+		AND ($4::uuid[] IS NULL OR id = ANY($4)) AND ($5::uuid[] IS NULL OR id <> ALL($5))
+		AND id::text ILIKE $6 AND (username ILIKE $7 OR display_name ILIKE $7) AND email ILIKE $8`
+	args := []any{postgres.Contains(f.Search), f.From, f.To, f.Only, f.Except,
+		postgres.Contains(f.ID), postgres.Contains(f.Name), postgres.Contains(f.Email)}
 	var total int
-	if err := s.db.Q(ctx).QueryRow(ctx, `SELECT count(*)`+where, pattern).Scan(&total); err != nil {
+	if err := s.db.Q(ctx).QueryRow(ctx, `SELECT count(*)`+where, args...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
-	rows, err := s.db.Q(ctx).Query(ctx, `SELECT `+columns+where+` ORDER BY created_at DESC, id LIMIT $2 OFFSET $3`,
-		pattern, page.Size, page.Offset())
+	rows, err := s.db.Q(ctx).Query(ctx, `SELECT `+columns+where+` ORDER BY created_at DESC, id LIMIT $9 OFFSET $10`,
+		append(args, page.Size, page.Offset())...)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -82,6 +85,43 @@ func (s store) gameData(ctx context.Context, playerID string) ([]GameData, error
 		err := r.Scan(&d.GameID, &d.UserData, &d.UpdatedAt)
 		return d, err
 	})
+}
+
+func (s store) usernames(ctx context.Context, ids []string) (map[string]string, error) {
+	rows, err := s.db.Q(ctx).Query(ctx, `SELECT id::text, username FROM players WHERE id = ANY($1::uuid[])`, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]string, len(ids))
+	var id, username string
+	_, err = pgx.ForEachRow(rows, []any{&id, &username}, func() error {
+		out[id] = username
+		return nil
+	})
+	return out, err
+}
+
+func (s store) listData(ctx context.Context, f DataFilter, page httpx.Page) ([]DataEntry, int, error) {
+	const where = ` FROM player_game_data d JOIN players p ON p.id = d.player_id
+		WHERE ($1 = '' OR d.player_id::text = lower($1)) AND ($2 = '' OR d.game_id::text = lower($2))
+		AND ($3::timestamptz IS NULL OR d.updated_at >= $3) AND ($4::timestamptz IS NULL OR d.updated_at < $4)`
+	args := []any{f.PlayerID, f.GameID, f.From, f.To}
+	var total int
+	if err := s.db.Q(ctx).QueryRow(ctx, `SELECT count(*)`+where, args...).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+	rows, err := s.db.Q(ctx).Query(ctx, `SELECT d.player_id::text || ':' || d.game_id::text, d.player_id, p.username,
+		d.game_id, d.user_data, d.updated_at`+where+` ORDER BY d.updated_at DESC, d.player_id, d.game_id LIMIT $5 OFFSET $6`,
+		append(args, page.Size, page.Offset())...)
+	if err != nil {
+		return nil, 0, err
+	}
+	items, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (DataEntry, error) {
+		var d DataEntry
+		err := r.Scan(&d.ID, &d.PlayerID, &d.Username, &d.GameID, &d.UserData, &d.UpdatedAt)
+		return d, err
+	})
+	return items, total, err
 }
 
 func (s store) userData(ctx context.Context, playerID, gameID string) (json.RawMessage, error) {

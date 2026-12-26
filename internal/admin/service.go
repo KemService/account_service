@@ -256,13 +256,19 @@ func (s *Service) Sessions(ctx context.Context, adminID, current string) ([]Sess
 	return list, err
 }
 
-// List trả danh sách admin cho root.
-func (s *Service) List(ctx context.Context, status string, page httpx.Page) ([]User, int, error) {
-	switch status {
+// List trả tài khoản khớp bộ lọc.
+func (s *Service) List(ctx context.Context, f Filter, page httpx.Page) ([]User, int, error) {
+	switch f.Status {
 	case "", StatusPending, StatusActive, StatusDisabled:
-		return s.store.list(ctx, status, page)
+	default:
+		return nil, 0, fault.Validation("status", "status must be pending, active or disabled")
 	}
-	return nil, 0, fault.Validation("status", "status must be pending, active or disabled")
+	switch f.Role {
+	case "", RoleRoot, RoleEditor, RoleReadOnly:
+	default:
+		return nil, 0, fault.Validation("role", "role must be root, editor or readonly")
+	}
+	return s.store.list(ctx, f, page)
 }
 
 // change áp dụng một câu UPDATE lên tài khoản không phải root, chỉ khi đúng trạng thái.

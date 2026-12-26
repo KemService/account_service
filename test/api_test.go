@@ -11,6 +11,8 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -251,6 +253,93 @@ func TestPlayerSessionsAndContract(t *testing.T) {
 
 	expect(t, call(t, root, "GET", adm+"/players?q=one", "", nil), 200, "OK")
 	expect(t, call(t, root, "GET", adm+"/audit-logs", "", nil), 200, "OK")
+
+	// Bộ lọc: số dòng khớp từng điều kiện.
+	total := func(path string) int {
+		t.Helper()
+		return decode[struct {
+			Total int `json:"total"`
+		}](t, expect(t, call(t, root, "GET", adm+path, "", nil), 200, "OK")).Total
+	}
+	all := total("/players")
+	past, future := "2000-01-01T00:00:00Z", "2999-01-01T00:00:00Z"
+	for path, want := range map[string]int{
+		"/players?status=banned":                              1,
+		"/players?status=active":                              all - 1,
+		"/players?status=banned&q=nobody":                     0,
+		"/players?from=" + past:                               all,
+		"/players?from=" + future:                             0,
+		"/players?to=" + past:                                 0,
+		"/players?id=" + first.Player.ID:                      1,
+		"/players?id=" + strings.ToUpper(first.Player.ID[:8]): 1,
+		"/players?id=zzz":                                     0,
+		"/players?name=PLAYER.o":                              1,
+		"/players?name=One":                                   1,
+		"/players?name=nobody":                                0,
+		"/players?email=ONE@example":                          1,
+		"/players?email=%25":                                  0,
+		"/players?name=one&email=nobody":                      0,
+		"/audit-logs?action=player.unban":                     1,
+		"/audit-logs?actor=nobody":                            0,
+		"/audit-logs?actor=%25":                               0,
+		"/audit-logs?action=player.ban&to=" + past:            0,
+		"/bans":                                   2,
+		"/bans?status=active":                     1,
+		"/bans?status=lifted":                     1,
+		"/bans?status=expired":                    0,
+		"/bans?game_id=" + game.ID:                1,
+		"/bans?player_id=" + first.Player.ID:      2,
+		"/bans?player_id=" + game.ID:              0,
+		"/bans?from=" + past:                      2,
+		"/bans?to=" + past:                        0,
+		"/game-data":                              1,
+		"/game-data?game_id=" + game.ID:           1,
+		"/game-data?player_id=" + first.Player.ID: 1,
+		"/game-data?player_id=" + game.ID:         0,
+		"/game-data?from=" + future:               0,
+	} {
+		if got := total(path); got != want {
+			t.Errorf("%s: total = %d, want %d", path, got, want)
+		}
+	}
+	actions := decode[[]string](t, expect(t, call(t, root, "GET", adm+"/audit-logs/actions", "", nil), 200, "OK"))
+	if !slices.Contains(actions, "player.ban") {
+		t.Errorf("actions = %v", actions)
+	}
+	for path, want := range map[string]int{
+		"/games":                     1,
+		"/games?q=CHE&status=active": 1,
+		"/games?q=nothing":           0,
+		"/games?status=disabled":     0,
+		"/games?page=2":              1,
+		"/games?name=hes":            1,
+		"/games?name=nothing":        0,
+		"/games?code=CHE":            1,
+		"/games?code=%25":            0,
+		"/games?name=chess&code=x":   0,
+	} {
+		if got := total(path); got != want {
+			t.Errorf("%s: total = %d, want %d", path, got, want)
+		}
+	}
+	type row struct {
+		PlayerID string `json:"player_id"`
+		Username string `json:"username"`
+	}
+	for _, path := range []string{"/bans", "/game-data"} {
+		rows := decode[struct {
+			Items []row `json:"items"`
+		}](t, expect(t, call(t, root, "GET", adm+path, "", nil), 200, "OK")).Items
+		if len(rows) == 0 || rows[0] != (row{first.Player.ID, "player.one"}) {
+			t.Errorf("%s: items = %v", path, rows)
+		}
+	}
+	for _, path := range []string{"/bans?status=x", "/bans?game_id=x", "/bans?from=x", "/bans?player_id=x", "/game-data?player_id=x", "/game-data?game_id=x", "/game-data?to=x"} {
+		expect(t, call(t, root, "GET", adm+path, "", nil), 400, "VALIDATION_ERROR")
+	}
+	expect(t, call(t, root, "GET", adm+"/games?status=x", "", nil), 400, "VALIDATION_ERROR")
+	expect(t, call(t, root, "GET", adm+"/players?status=x", "", nil), 400, "VALIDATION_ERROR")
+	expect(t, call(t, root, "GET", adm+"/audit-logs?from=yesterday", "", nil), 400, "VALIDATION_ERROR")
 }
 
 func TestAdminApproval(t *testing.T) {
@@ -270,6 +359,29 @@ func TestAdminApproval(t *testing.T) {
 	expect(t, call(t, staff, "GET", adm+"/players", "", nil), 200, "OK")
 	expect(t, call(t, staff, "POST", adm+"/games", "", m{"code": "x", "name": "X"}), 403, "FORBIDDEN")
 	expect(t, call(t, staff, "GET", adm+"/admins", "", nil), 403, "FORBIDDEN")
+	// Bộ lọc admin: lúc này có root và staff (chưa được ghi).
+	count := func(query string) int {
+		t.Helper()
+		return decode[struct {
+			Total int `json:"total"`
+		}](t, expect(t, call(t, root, "GET", adm+"/admins?"+query, "", nil), 200, "OK")).Total
+	}
+	for query, want := range map[string]int{
+		"user=STA":                     1,
+		"user=Root":                    1,
+		"email=staff@":                 1,
+		"email=%25":                    0,
+		"role=root":                    1,
+		"role=readonly":                1,
+		"role=editor":                  0,
+		"role=readonly&status=active":  1,
+		"role=readonly&status=pending": 0,
+	} {
+		if got := count(query); got != want {
+			t.Errorf("admins?%s: total = %d, want %d", query, got, want)
+		}
+	}
+	expect(t, call(t, root, "GET", adm+"/admins?role=x", "", nil), 400, "VALIDATION_ERROR")
 	expect(t, call(t, root, "PATCH", adm+"/admins/"+user.ID+"/permissions", "", m{"can_write": true}), 200, "OK")
 	expect(t, call(t, staff, "POST", adm+"/games", "", m{"code": "x", "name": "X"}), 201, "OK")
 

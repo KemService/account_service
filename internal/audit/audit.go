@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -51,15 +52,25 @@ func (s *Service) Record(ctx context.Context, action, targetType, targetID strin
 	}
 }
 
-// List trả nhật ký mới nhất trước.
-func (s *Service) List(ctx context.Context, page httpx.Page) ([]Entry, int, error) {
+// Filter lọc nhật ký; trường rỗng hoặc nil là không lọc.
+type Filter struct {
+	Action   string     // khớp đúng
+	Actor    string     // chuỗi con của tên người thao tác
+	From, To *time.Time // thời điểm trong khoảng [From, To)
+}
+
+// List trả nhật ký khớp bộ lọc, mới nhất trước.
+func (s *Service) List(ctx context.Context, f Filter, page httpx.Page) ([]Entry, int, error) {
+	const where = ` FROM audit_logs WHERE ($1='' OR action=$1) AND ($2='' OR actor_name ILIKE $3)
+		AND ($4::timestamptz IS NULL OR created_at >= $4) AND ($5::timestamptz IS NULL OR created_at < $5)`
+	args := []any{f.Action, f.Actor, postgres.Contains(f.Actor), f.From, f.To}
 	var total int
-	if err := s.db.Q(ctx).QueryRow(ctx, `SELECT count(*) FROM audit_logs`).Scan(&total); err != nil {
+	if err := s.db.Q(ctx).QueryRow(ctx, `SELECT count(*)`+where, args...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
 	rows, err := s.db.Q(ctx).Query(ctx,
-		`SELECT id, actor_name, action, target_type, target_id, details, ip, created_at FROM audit_logs
-		 ORDER BY id DESC LIMIT $1 OFFSET $2`, page.Size, page.Offset())
+		`SELECT id, actor_name, action, target_type, target_id, details, ip, created_at`+where+
+			` ORDER BY id DESC LIMIT $6 OFFSET $7`, append(args, page.Size, page.Offset())...)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -71,15 +82,48 @@ func (s *Service) List(ctx context.Context, page httpx.Page) ([]Entry, int, erro
 	return items, total, err
 }
 
+// Actions trả các loại thao tác đã có trong nhật ký.
+func (s *Service) Actions(ctx context.Context) ([]string, error) {
+	rows, err := s.db.Q(ctx).Query(ctx, `SELECT DISTINCT action FROM audit_logs ORDER BY action`)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
+func filterFrom(r *http.Request) (Filter, error) {
+	f := Filter{Action: r.URL.Query().Get("action"), Actor: strings.TrimSpace(r.URL.Query().Get("actor"))}
+	var err error
+	if f.From, err = httpx.QueryTime(r, "from"); err != nil {
+		return f, err
+	}
+	f.To, err = httpx.QueryTime(r, "to")
+	return f, err
+}
+
 // RegisterAdmin gắn route xem nhật ký.
 func (s *Service) RegisterAdmin(mux *http.ServeMux, guard httpx.Guard) {
 	mux.HandleFunc("GET /api/admin/audit-logs", guard.Read(func(w http.ResponseWriter, r *http.Request) {
 		page := httpx.ParsePage(r)
-		items, total, err := s.List(r.Context(), page)
+		filter, err := filterFrom(r)
+		if err != nil {
+			httpx.Error(w, r, err)
+			return
+		}
+		items, total, err := s.List(r.Context(), filter, page)
 		if err != nil {
 			httpx.Error(w, r, err)
 			return
 		}
 		httpx.OK(w, httpx.List[Entry]{Items: items, Total: total, Page: page})
+	}))
+
+	mux.HandleFunc("GET /api/admin/audit-logs/actions", guard.Read(func(w http.ResponseWriter, r *http.Request) {
+		actions, err := s.Actions(r.Context())
+		if err != nil {
+			httpx.Error(w, r, err)
+			return
+		}
+		httpx.OK(w, actions)
 	}))
 }

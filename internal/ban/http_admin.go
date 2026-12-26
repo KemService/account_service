@@ -6,8 +6,34 @@ import (
 	"github.com/KemService/account_service/internal/platform/httpx"
 )
 
-// RegisterAdmin gắn route ban/unban.
-func (s *Service) RegisterAdmin(mux *http.ServeMux, guard httpx.Guard, audit httpx.Auditor) {
+// adminFilter đọc player_id, game_id, status, from và to.
+func adminFilter(r *http.Request) (Filter, error) {
+	q := r.URL.Query()
+	f := Filter{PlayerID: q.Get("player_id"), GameID: q.Get("game_id"), Status: q.Get("status")}
+	var err error
+	if f.From, err = httpx.QueryTime(r, "from"); err != nil {
+		return f, err
+	}
+	f.To, err = httpx.QueryTime(r, "to")
+	return f, err
+}
+
+// RegisterAdmin gắn route lịch sử ban và ban/unban.
+func (s *Service) RegisterAdmin(mux *http.ServeMux, guard httpx.Guard, audit httpx.Auditor, players Players) {
+	mux.HandleFunc("GET /api/admin/bans", guard.Read(func(w http.ResponseWriter, r *http.Request) {
+		page := httpx.ParsePage(r)
+		filter, err := adminFilter(r)
+		var entries []Entry
+		var total int
+		if err == nil {
+			entries, total, err = s.Search(r.Context(), players, filter, page)
+		}
+		if err != nil {
+			httpx.Error(w, r, err)
+			return
+		}
+		httpx.OK(w, httpx.List[Entry]{Items: entries, Total: total, Page: page})
+	}))
 	mux.HandleFunc("GET /api/admin/players/{id}/bans", guard.Read(func(w http.ResponseWriter, r *http.Request) {
 		id, err := httpx.ID(r, "id")
 		var list []Ban

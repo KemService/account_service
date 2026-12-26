@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -95,3 +96,8 @@ func MissingReference(err error) bool {
 
 // NoRows cho biết truy vấn không có kết quả.
 func NoRows(err error) bool { return errors.Is(err, pgx.ErrNoRows) }
+
+// Contains trả mẫu ILIKE khớp chuỗi con, coi %, _ và \ là ký tự thường.
+func Contains(v string) string {
+	return "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(v) + "%"
+}

@@ -66,9 +66,10 @@ func (s *Service) UpdateProfile(ctx context.Context, id string, p Profile) (Play
 	return s.store.update(ctx, id, p)
 }
 
-// List tìm người chơi theo username, tên hoặc email.
-func (s *Service) List(ctx context.Context, search string, page httpx.Page) ([]Player, int, error) {
-	return s.store.list(ctx, strings.TrimSpace(search), page)
+// List trả người chơi khớp bộ lọc, mới nhất trước.
+func (s *Service) List(ctx context.Context, f Filter, page httpx.Page) ([]Player, int, error) {
+	f.Search = strings.TrimSpace(f.Search)
+	return s.store.list(ctx, f, page)
 }
 
 // GameData trả user_data của mọi game đã có dữ liệu.
@@ -82,4 +83,20 @@ func (s *Service) GameData(ctx context.Context, playerID string) ([]GameData, er
 // UserData trả user_data trong một game, {} nếu chưa có.
 func (s *Service) UserData(ctx context.Context, playerID, gameID string) (json.RawMessage, error) {
 	return s.store.userData(ctx, playerID, gameID)
+}
+
+// Usernames tra username theo id.
+func (s *Service) Usernames(ctx context.Context, ids []string) (map[string]string, error) {
+	return s.store.usernames(ctx, ids)
+}
+
+// ListData trả user_data của mọi người chơi, mới cập nhật trước.
+func (s *Service) ListData(ctx context.Context, f DataFilter, page httpx.Page) ([]DataEntry, int, error) {
+	if f.PlayerID != "" && !httpx.IsUUID(f.PlayerID) {
+		return nil, 0, fault.Validation("player_id", "unknown player")
+	}
+	if f.GameID != "" && !httpx.IsUUID(f.GameID) {
+		return nil, 0, fault.Validation("game_id", "unknown game")
+	}
+	return s.store.listData(ctx, f, page)
 }
