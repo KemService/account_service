@@ -190,6 +190,17 @@ func TestBatchAuthenticate(t *testing.T) {
 		two.Player.ID, "INVALID_TOKEN", "USER_BANNED", "INVALID_REQUEST", "INVALID_REQUEST", "INVALID_TOKEN",
 		one.Player.ID, "VALIDATION_ERROR")
 
+	// read_user_data áp dụng cho mọi token; phần tử lỗi vẫn có data null.
+	r := call(t, c, "POST", e.internal.URL+path, secret,
+		m{"game_code": "chess", "access_tokens": []any{one.AccessToken, "nope"}, "read_user_data": true})
+	got := batchItems(t, r)
+	if len(got) != 2 || !strings.Contains(string(got[0].Data), `"user_data":{},"user_data_version":0`) || string(got[1].Data) != "null" {
+		t.Fatalf("data = %s", r.Data)
+	}
+	if plain := auth("chess", one.AccessToken); strings.Contains(string(plain.Data), "user_data") {
+		t.Fatalf("data = %s", plain.Data)
+	}
+
 	// Quá 20: phần dư không được xác thực và gửi lại được.
 	list := make([]any, 0, 22)
 	want := make([]string, 0, 22)

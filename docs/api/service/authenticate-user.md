@@ -4,7 +4,7 @@
 
 `POST /internal/users/authenticate`
 
-Checks a player's access token for one game and returns the player ID and the session ID. Call it when a player connects to your service, with the token the game client sent you.
+Checks a player's access token for one game and returns the player ID and the session ID, plus the player's data for that game if you ask for it. Call it when a player connects to your service, with the token the game client sent you.
 
 ## Authentication
 
@@ -16,6 +16,7 @@ A `SECRET_KEY` as `Authorization: Bearer <SECRET_KEY>`. The player's token is ne
 |---|---|---|---|---|
 | `access_token` | body | string | yes | The player's access token. |
 | `game_code` | body | string | yes | Game code declared on the Admin **Games** page. |
+| `read_user_data` | body | boolean | no | `true` also returns the data of this player in this game. Default `false`. |
 
 ## Request
 
@@ -29,6 +30,8 @@ Content-Type: application/json
 ```
 
 ## Response
+
+Without `read_user_data`:
 
 ```http
 HTTP/1.1 200 OK
@@ -45,12 +48,33 @@ Content-Type: application/json; charset=utf-8
 }
 ```
 
+With `"read_user_data": true`:
+
+```http
+HTTP/1.1 200 OK
+Content-Type: application/json; charset=utf-8
+
+{
+  "success": true,
+  "error_code": "",
+  "error_message": "",
+  "data": {
+    "user_id": "0c4f2a9e-7b3d-4e51-9a86-2f1d5c7b8a30",
+    "session_id": "8d1b6c40-2f97-4a3e-b0c5-6e9a1d4f7b22",
+    "user_data": {"mmr": 1500, "skin": "gold"},
+    "user_data_version": 3
+  }
+}
+```
+
 ### Fields of `data`
 
 | Field | Type | Description |
 |---|---|---|
 | `user_id` | string (UUID) | The player ID. It never changes; use it as the key in your own storage. |
 | `session_id` | string (UUID) | The sign-in session. It stays the same when the client refreshes its tokens. Keep it to [check the player's status](check-player-status.md) later. |
+| `user_data` | object | Only with `read_user_data`. The stored JSON object, `{}` if there is none. |
+| `user_data_version` | integer | Only with `read_user_data`. `0` if there is no data. Send it as `version` when you [save the data](put-user-data.md). |
 
 ## Errors
 
@@ -83,7 +107,7 @@ Content-Type: application/json; charset=utf-8
 - Checks run in this order, and the first failure is returned: key, body, token, game, ban.
 - On every error `data` is `null`.
 - A bad player token gives **403**; 401 always means your own key is wrong.
-- This call returns no `user_data`; [read it separately](get-user-data.md).
+- To read the data again later, without the player's token, use [get a player's data](get-user-data.md).
 - A token stays usable until it expires or is revoked. To enforce a new ban or logout on long sessions, [check the player's status](check-player-status.md) periodically.
 
 ## Related

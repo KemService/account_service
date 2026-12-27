@@ -67,6 +67,7 @@ sequenceDiagram
 ```
 
 - [One player](authenticate-user.md) or [up to 20 at once](authenticate-users-batch.md).
+- Send `"read_user_data": true` to get the player's data in the same call.
 - Use `user_id` as the player key in your own storage.
 - Do not log the player's token.
 - On long connections, keep `user_id` and `session_id` and check them from time to time, so that a new ban or logout takes effect: [one player](check-player-status.md) or [up to 20 at once](check-players-status-batch.md).

@@ -225,23 +225,34 @@ func TestPlayerSessionsAndContract(t *testing.T) {
 	if r := expect(t, verify(access, "unknown"), 404, "NOT_FOUND"); string(r.Data) != "null" {
 		t.Fatalf("data = %s", r.Data)
 	}
-	// Chỉ trả user_id và session_id; field cũ bị bỏ qua.
+	// Không yêu cầu read_user_data thì chỉ trả user_id và session_id.
 	var sessionID string
 	if err := e.db.Pool.QueryRow(context.Background(),
 		`SELECT id FROM player_sessions WHERE access_hash=$1`, security.HashToken(access)).Scan(&sessionID); err != nil {
 		t.Fatal(err)
 	}
 	onlyID := fmt.Sprintf(`{"user_id":"%s","session_id":"%s"}`, first.Player.ID, sessionID)
-	old := expect(t, call(t, c, "POST", auth, secret, m{"access_token": access, "game_code": "chess", "read_user_data": true}), 200, "OK")
+	old := expect(t, call(t, c, "POST", auth, secret, m{"access_token": access, "game_code": "chess"}), 200, "OK")
 	if string(old.Data) != onlyID {
 		t.Fatalf("data = %s", old.Data)
 	}
+	// Yêu cầu read_user_data: chưa có dữ liệu là {} và version 0.
+	withData := func(data string, version int) {
+		t.Helper()
+		want := fmt.Sprintf(`{"user_id":"%s","session_id":"%s","user_data":%s,"user_data_version":%d}`, first.Player.ID, sessionID, data, version)
+		r := expect(t, call(t, c, "POST", auth, secret, m{"access_token": access, "game_code": "chess", "read_user_data": true}), 200, "OK")
+		if string(r.Data) != want {
+			t.Fatalf("data = %s, want %s", r.Data, want)
+		}
+	}
+	withData(`{}`, 0)
 	// Chèn thẳng vào DB; API ghi được test ở TestUserData.
 	if _, err := e.db.Pool.Exec(context.Background(),
 		`INSERT INTO player_game_data (player_id, game_id, user_data) VALUES ($1,$2,'{"mmr":1500}')`,
 		first.Player.ID, game.ID); err != nil {
 		t.Fatal(err)
 	}
+	withData(`{"mmr":1500}`, 1)
 	// Admin chỉ được xem người chơi: không route nào cho sửa, kể cả root.
 	target := adm + "/players/" + first.Player.ID
 	for _, c := range []struct{ method, path string }{
