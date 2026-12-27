@@ -1,4 +1,4 @@
-import { Copy, KeyRound, Link, Server, Users } from 'lucide-react'
+import { Copy, Link, Server, Users } from 'lucide-react'
 import { apiUrls } from '../api'
 import { Badge, PageHeader, Table, useAction, useLoad } from '../components/ui'
 
@@ -29,23 +29,19 @@ const userApi: Endpoint[] = [
   ['POST', '/api/v1/me/email/verification', player, 'Email a verification code'],
   ['POST', '/api/v1/me/email/verify', player, 'Verify the email with the code'],
   ['POST', '/api/v1/me/delete', player, 'Request account deletion'],
-  ['GET', '/api/v1/me/data/{game_code}', player, 'Get your game data; optionally create a data token'],
+  ['GET', '/api/v1/me/data/{game_code}', player, 'Get your game data'],
   ['PUT', '/api/v1/me/data/{game_code}', player, 'Replace your game data'],
   ['POST', '/api/v1/auth/facebook/data-deletion', 'signed_request', 'Facebook data deletion callback'],
   ['GET', '/data-deletion/{code}', none, 'Data deletion status page'],
   ['GET', '/healthz', none, 'Health check'],
 ]
 
-// Cổng public; xác thực chỉ bằng data token, lấy từ các API đọc game data.
-const dataTokenApi: Endpoint[] = [
-  ['GET', '/api/v1/data', 'Bearer data_token', 'Get game data with a data token'],
-  ['PUT', '/api/v1/data', 'Bearer data_token', 'Replace game data once with a data token'],
-]
-
 const serviceApi: Endpoint[] = [
-  ['POST', '/internal/users/authenticate', 'Bearer SECRET_KEY', 'Verify a player token; optionally read game data'],
-  ['GET', '/internal/users/{user_id}/data/{game_code}', 'Bearer SECRET_KEY', 'Get game data of a player; optionally create a data token'],
+  ['POST', '/internal/users/authenticate', 'Bearer SECRET_KEY', 'Verify a player token'],
+  ['GET', '/internal/users/{user_id}/data/{game_code}', 'Bearer SECRET_KEY', 'Get game data of a player'],
   ['PUT', '/internal/users/{user_id}/data/{game_code}', 'Bearer SECRET_KEY', 'Replace game data of a player'],
+  ['GET', '/internal/data/{game_code}?user_ids=', 'Bearer SECRET_KEY', 'Get game data of up to 20 players'],
+  ['PUT', '/internal/data/{game_code}', 'Bearer SECRET_KEY', 'Replace game data of up to 20 players'],
   ['GET', '/healthz', none, 'Health check'],
 ]
 
@@ -84,7 +80,6 @@ export function ApiUrls() {
       {urls.data && (
         <>
           {section('User API', Users, urls.data.public_url, userApi)}
-          {section('Data Token API', KeyRound, urls.data.public_url, dataTokenApi)}
           {section('Service API', Server, urls.data.internal_url, serviceApi)}
         </>
       )}

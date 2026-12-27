@@ -37,8 +37,6 @@ type Handlers struct {
 	Public   http.Handler
 	Admin    http.Handler
 	Internal http.Handler
-	// Cleanup xóa dữ liệu đã hết hạn; Run gọi định kỳ.
-	Cleanup func(context.Context) error
 }
 
 // Build ghép module trên một DB đã migrate. Đây là nơi duy nhất nối các module.
@@ -96,8 +94,8 @@ func Build(ctx context.Context, cfg *config.Config, db *postgres.DB) (Handlers, 
 	adminMux.Handle("/", webUI(cfg.AdminWebDir))
 
 	internal := http.NewServeMux()
-	(&verify.Service{Sessions: sessions, Games: games, Bans: bans, Data: players, Tokens: players}).Register(internal, keys.Guard)
-	players.RegisterInternal(internal, keys.Guard, games, bans)
+	(&verify.Service{Sessions: sessions, Games: games, Bans: bans}).Register(internal, keys.Guard)
+	players.RegisterInternal(internal, keys.Guard, games)
 
 	for _, mux := range []*http.ServeMux{public, adminMux, internal} {
 		httpx.Health(mux, db.Ping)
@@ -109,7 +107,6 @@ func Build(ctx context.Context, cfg *config.Config, db *postgres.DB) (Handlers, 
 		Public:   httpx.Base(httpx.CORS(public, cfg.CORSOrigins), cfg.TrustProxy),
 		Admin:    httpx.Base(adminMux, cfg.TrustProxy),
 		Internal: httpx.Base(internal, false),
-		Cleanup:  players.DeleteExpiredDataTokens,
 	}, nil
 }
 
@@ -130,22 +127,6 @@ func webUI(dir string) http.Handler {
 		}
 		http.ServeFile(w, r, filepath.Join(dir, "index.html"))
 	})
-}
-
-// every chạy task theo chu kỳ đến khi ctx bị hủy; lỗi chỉ ghi log để lần sau chạy lại.
-func every(ctx context.Context, interval time.Duration, task func(context.Context) error) {
-	ticker := time.NewTicker(interval)
-	defer ticker.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-			if err := task(ctx); err != nil && ctx.Err() == nil {
-				slog.Error("cleanup failed", "error", err.Error())
-			}
-		}
-	}
 }
 
 // Run khởi động dịch vụ và chạy đến khi ctx bị hủy.
@@ -198,8 +179,6 @@ func Run(ctx context.Context) error {
 			}
 		}()
 	}
-
-	go every(ctx, time.Minute, h.Cleanup)
 
 	select {
 	case <-ctx.Done():

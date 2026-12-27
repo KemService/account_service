@@ -7,16 +7,16 @@ POST http://<host>:8092/internal/users/authenticate
 Authorization: Bearer <SECRET_KEY>
 Content-Type: application/json
 
-{"access_token":"<token người chơi>","game_code":"chess","read_user_data":true}
+{"access_token":"<token người chơi>","game_code":"chess"}
 ```
 
 ```json
-{"success":true,"error_code":"","error_message":"","data":{"user_id":"<uuid>","user_data":{"mmr":1500},"user_data_version":3}}
+{"success":true,"error_code":"","error_message":"","data":{"user_id":"<uuid>"}}
 ```
 
 Khi thành công, `error_code` và `error_message` là chuỗi rỗng.
 
-`read_user_data` không bắt buộc, mặc định `false`: khi đó `data` chỉ có `{"user_id":"<uuid>"}`. Dịch vụ cần `user_data`, gồm cả Matchmaking, phải gửi `true`.
+API này chỉ xác thực, không trả `user_data`. Dịch vụ cần `user_data`, gồm cả Matchmaking, đọc bằng [API cho dịch vụ](service-api.md#đọc-và-ghi-nhiều-người-chơi) với `user_id` nhận được.
 
 Kiểm tra theo thứ tự; khi lỗi `data` là `null`:
 
@@ -29,21 +29,9 @@ Kiểm tra theo thứ tự; khi lỗi `data` là `null`:
 | Game đang tắt | 403 `GAME_DISABLED` |
 | Bị ban toàn cục hoặc ở game này | 403 `USER_BANNED`, `error_message` kèm lý do |
 
-## Data token
-
-Hai trường **không bắt buộc** để lấy luôn [data token](../api/game-data.md#data-token), chỉ có hiệu lực khi `read_user_data` là `true`.
-
-```json
-{"access_token":"<token người chơi>","game_code":"chess","read_user_data":true,"create_data_token":true,"data_token_expires_in":600}
-```
-
-- `create_data_token`: mặc định `false`.
-- `data_token_expires_in`: giây, mặc định 300, từ 1 đến 86400; bỏ qua (cả khi sai) nếu không tạo token. Ngoài khoảng này trả 400 `INVALID_REQUEST`.
-- Khi tạo, `data` có thêm `data_token` và `data_token_expires_at`. Token tính là do dịch vụ tạo.
-
 ## Đọc và ghi user_data
 
-Matchmaking và dịch vụ khác ghi `user_data` bằng cùng SECRET_KEY, dùng `user_data_version` ở trên làm `version`: xem [API cho dịch vụ](service-api.md#đọc-và-ghi-user_data).
+Matchmaking và dịch vụ khác đọc, ghi `user_data` bằng cùng SECRET_KEY: xem [một người chơi](service-api.md#đọc-và-ghi-user_data) hoặc [nhiều người chơi](service-api.md#đọc-và-ghi-nhiều-người-chơi).
 
 ## Cấu hình Matchmaking
 

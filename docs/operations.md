@@ -12,7 +12,7 @@ Dành cho người cài đặt, cấu hình và giữ dịch vụ chạy. Thao t
 
 ## Nâng cấp database cũ
 
-Schema nằm trong `migrations/001_init.sql` và chỉ chạy trên database trống. Database tạo trước khi có tính năng xóa tài khoản, đăng nhập khách, xác minh email version của `user_data` hoặc data token cần chạy một lần, trước khi khởi động bản mới:
+Schema nằm trong `migrations/001_init.sql` và chỉ chạy trên database trống. Database tạo trước khi có tính năng xóa tài khoản, đăng nhập khách, xác minh email hoặc version của `user_data`, hoặc còn bảng `data_tokens`, cần chạy một lần, trước khi khởi động bản mới:
 
 ```sql
 BEGIN;
@@ -70,16 +70,6 @@ CREATE TABLE IF NOT EXISTS smtp_settings (
 );
 INSERT INTO smtp_settings DEFAULT VALUES ON CONFLICT DO NOTHING;
 ALTER TABLE player_game_data ADD COLUMN IF NOT EXISTS version bigint NOT NULL DEFAULT 1;
-CREATE TABLE IF NOT EXISTS data_tokens (
-    token_hash text PRIMARY KEY,
-    player_id  uuid NOT NULL REFERENCES players (id) ON DELETE CASCADE,
-    game_id    uuid NOT NULL REFERENCES games (id) ON DELETE CASCADE,
-    session_id uuid REFERENCES player_sessions (id) ON DELETE CASCADE,
-    expires_at timestamptz NOT NULL,
-    created_at timestamptz NOT NULL DEFAULT now()
-);
-CREATE INDEX IF NOT EXISTS data_tokens_expires_idx ON data_tokens (expires_at);
-CREATE INDEX IF NOT EXISTS data_tokens_player_idx ON data_tokens (player_id);
-CREATE INDEX IF NOT EXISTS data_tokens_session_idx ON data_tokens (session_id);
+DROP TABLE IF EXISTS data_tokens;
 COMMIT;
 ```

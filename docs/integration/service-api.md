@@ -7,6 +7,8 @@ Dành cho người làm service phía server (matchmaking, game server, bảng x
 | `POST /internal/users/authenticate` | Kiểm tra token người chơi cho một game | [Hợp đồng](matchmaking.md) |
 | `GET /internal/users/{user_id}/data/{game_code}` | Đọc `user_data` | [bên dưới](#đọc-và-ghi-user_data) |
 | `PUT /internal/users/{user_id}/data/{game_code}` | Ghi `user_data` | [bên dưới](#đọc-và-ghi-user_data) |
+| `GET /internal/data/{game_code}?user_ids=` | Đọc `user_data` của nhiều người chơi | [bên dưới](#đọc-và-ghi-nhiều-người-chơi) |
+| `PUT /internal/data/{game_code}` | Ghi `user_data` của nhiều người chơi | [bên dưới](#đọc-và-ghi-nhiều-người-chơi) |
 | `GET /healthz` | Kiểm tra dịch vụ, không cần key | |
 
 ## SECRET_KEY
@@ -31,7 +33,7 @@ Authorization: Bearer <SECRET_KEY>
 {"user_data":{"mmr":1510},"version":3}
 ```
 
-Cả hai trả `data` gồm `user_data` và `version` (chưa có dữ liệu là `{}` và `0`). `PUT` ghi đè toàn bộ và bắt buộc gửi `version` đã đọc, lấy từ `GET` hoặc `user_data_version` của authenticate (khi gửi `read_user_data`).
+Cả hai trả `data` gồm `user_data` và `version` (chưa có dữ liệu là `{}` và `0`). `PUT` ghi đè toàn bộ và bắt buộc gửi `version` đã đọc, lấy từ `GET`.
 
 `version` đã cũ (người chơi hoặc dịch vụ khác vừa ghi) thì không ghi gì, trả 409 `DATA_CONFLICT` với `data` là bản hiện tại: gộp thay đổi vào đó rồi ghi lại với `version` mới.
 
@@ -39,18 +41,43 @@ Người chơi bị ban vẫn đọc và ghi được, ví dụ để lưu kết
 
 **Đừng tin nội dung `user_data`:** client của người chơi cũng ghi được và Account Service không kiểm tra. Không dùng nó làm nguồn duy nhất để xếp trận, tính thưởng hay tiền trong game; `version` không chống gian lận.
 
-## Data token
+## Đọc và ghi nhiều người chơi
 
-Lấy token để một bên không có SECRET_KEY (ví dụ game client) đọc `user_data` của một người chơi và ghi **một lần**.
+Nhiều người chơi trong **một game**, tối đa 20 mỗi lần.
 
 ```http
-GET http://<host>:8092/internal/users/{user_id}/data/{game_code}?create_data_token=true&data_token_expires_in=600
+GET http://<host>:8092/internal/data/{game_code}?user_ids=<id1>,<id2>
 Authorization: Bearer <SECRET_KEY>
 ```
 
-Ngoài `user_data` và `version`, `data` có thêm `data_token` và `data_token_expires_at`. Thời hạn mặc định 300 giây, tối đa 86400. Cũng lấy được khi [authenticate](matchmaking.md#data-token).
+```http
+PUT http://<host>:8092/internal/data/{game_code}
+Authorization: Bearer <SECRET_KEY>
 
-Bên nhận dùng `GET`, `PUT /api/v1/data` trên cổng công khai: xem [data token](../api/game-data.md#data-token). Token do dịch vụ tạo không mất khi người chơi đăng xuất, nhưng người bị ban không lấy hay dùng được (403 `USER_BANNED`).
+{"items":[{"user_id":"<id1>","user_data":{"mmr":1510},"version":3},{"user_id":"<id2>","user_data":{"mmr":1490},"version":6}]}
+```
+
+Cả hai trả 200, `data` là một dãy kết quả đúng thứ tự gửi lên, mỗi phần tử gửi lên một kết quả:
+
+```json
+{"success":true,"error_code":"","error_message":"","data":[
+  {"user_id":"<id1>","error_code":"","error_message":"","data":{"user_data":{"mmr":1510},"version":4}},
+  {"user_id":"<id2>","error_code":"DATA_CONFLICT","error_message":"...","data":{"user_data":{"mmr":1500},"version":7}}
+]}
+```
+
+**Phải kiểm tra `error_code` của từng phần tử:** 200 không có nghĩa mọi phần tử đã thành công. Mỗi người chơi được đọc, ghi độc lập, phần tử lỗi không chặn phần tử khác. Quy tắc `version` và người bị ban giống API một người chơi.
+
+| `error_code` của phần tử | Trường hợp |
+|---|---|
+| `NOT_FOUND` | Người chơi không tồn tại hoặc `user_id` không phải UUID |
+| `ACCOUNT_ARCHIVED` | Người chơi đã yêu cầu xóa tài khoản |
+| `DATA_CONFLICT` | `version` đã cũ; `data` là bản hiện tại |
+| `VALIDATION_ERROR` | `user_data` hoặc `version` sai; `user_id` lặp lại (chỉ lần đầu được xử lý); phần tử từ thứ 21 trở đi (không đọc, không ghi) |
+| `INVALID_REQUEST` | Phần tử sai kiểu |
+| `INTERNAL_ERROR` | Lỗi phía server với riêng phần tử đó |
+
+Cả request bị từ chối, không ghi gì, khi: key sai, game không tồn tại hoặc đang tắt, body không phải JSON hoặc lớn hơn 40 MB, không có người chơi nào (400 `INVALID_REQUEST`).
 
 ## Lỗi
 
@@ -61,7 +88,7 @@ Bên nhận dùng `GET`, `PUT /api/v1/data` trên cổng công khai: xem [data t
 | Game đang tắt | 403 `GAME_DISABLED` |
 | Người chơi đã yêu cầu xóa tài khoản | 403 `ACCOUNT_ARCHIVED` |
 | Body không phải JSON | 400 `INVALID_REQUEST` |
-| `user_data` không phải object, quá giới hạn của game, thiếu `version`, hoặc `create_data_token`, `data_token_expires_in` sai | 400 `VALIDATION_ERROR` |
+| `user_data` không phải object, quá giới hạn của game, thiếu `version` | 400 `VALIDATION_ERROR` |
 | `version` đã cũ | 409 `DATA_CONFLICT` |
 
 Lỗi của authenticate ở [hợp đồng](matchmaking.md).

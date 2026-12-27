@@ -1,0 +1,119 @@
+package test
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"strings"
+	"testing"
+)
+
+type batchResult struct {
+	UserID    string          `json:"user_id"`
+	ErrorCode string          `json:"error_code"`
+	Data      json.RawMessage `json:"data"`
+}
+
+func TestBatchUserData(t *testing.T) {
+	e := setup(t)
+	c := http.DefaultClient
+	root := browser(t)
+	api := e.public.URL + "/api/v1"
+	adm := e.admin.URL + "/api/admin"
+	expect(t, call(t, root, "POST", adm+"/auth/login", "", m{"username": "root", "password": "root-password"}), 200, "OK")
+	register := func(name string) tokens {
+		t.Helper()
+		return decode[tokens](t, expect(t, call(t, c, "POST", api+"/auth/register", "", m{"username": name, "password": "password-1"}), 201, "OK"))
+	}
+	one, two, gone := register("player_one"), register("player_two"), register("player_gone")
+	expect(t, call(t, c, "POST", api+"/me/delete", gone.AccessToken, m{"current_password": "password-1"}), 200, "OK")
+	expect(t, call(t, root, "POST", adm+"/games", "", m{"code": "chess", "name": "Chess", "max_user_data_kb": 1}), 201, "OK")
+	secret := createKey(t, root, adm, "matchmaking").SecretKey
+
+	path := "/internal/data/chess"
+	target := e.internal.URL + path
+	const missing = "00000000-0000-0000-0000-000000000000"
+
+	// results kiểm tra từng phần tử theo thứ tự: user_id, error_code và data.
+	results := func(r response, want ...batchResult) {
+		t.Helper()
+		got := decode[[]batchResult](t, expect(t, r, 200, "OK"))
+		if len(got) != len(want) {
+			t.Fatalf("data = %s", r.Data)
+		}
+		for i, w := range want {
+			g := got[i]
+			if g.UserID != w.UserID || g.ErrorCode != w.ErrorCode || (w.Data != nil && string(g.Data) != string(w.Data)) {
+				t.Fatalf("item %d = %s %q %s, want %s %q %s", i, g.UserID, g.ErrorCode, g.Data, w.UserID, w.ErrorCode, w.Data)
+			}
+		}
+	}
+	ok := func(id, data string, version int) batchResult {
+		return batchResult{UserID: id, Data: json.RawMessage(fmt.Sprintf(`{"user_data":%s,"version":%d}`, data, version))}
+	}
+	fail := func(id, code string) batchResult { return batchResult{UserID: id, ErrorCode: code} }
+	entry := func(id string, data any, version int) m {
+		return m{"user_id": id, "user_data": data, "version": version}
+	}
+	put := func(items ...any) response {
+		t.Helper()
+		return call(t, c, "PUT", target, secret, m{"items": items})
+	}
+	get := func(ids ...string) response {
+		t.Helper()
+		return call(t, c, "GET", target+"?user_ids="+strings.Join(ids, ","), secret, nil)
+	}
+	a, b := one.Player.ID, two.Player.ID
+
+	results(put(entry(a, m{"mmr": 1}, 0), entry(b, m{"mmr": 2}, 0)), ok(a, `{"mmr":1}`, 1), ok(b, `{"mmr":2}`, 1))
+	results(get(b, a), ok(b, `{"mmr":2}`, 1), ok(a, `{"mmr":1}`, 1))
+
+	// Phần tử lỗi không chặn phần tử khác; DATA_CONFLICT kèm bản hiện tại.
+	results(put(
+		entry(a, m{"mmr": 9}, 0),
+		entry(missing, m{}, 0),
+		entry("nope", m{}, 0),
+		entry(gone.Player.ID, m{}, 0),
+		"text",
+		entry(b, m{"mmr": 3}, 1),
+		entry(strings.ToUpper(b), m{"mmr": 4}, 2),
+	),
+		batchResult{a, "DATA_CONFLICT", json.RawMessage(`{"user_data":{"mmr":1},"version":1}`)},
+		fail(missing, "NOT_FOUND"),
+		fail("nope", "NOT_FOUND"),
+		fail(gone.Player.ID, "ACCOUNT_ARCHIVED"),
+		fail("", "NOT_FOUND"),
+		ok(b, `{"mmr":3}`, 2),
+		fail(strings.ToUpper(b), "VALIDATION_ERROR"),
+	)
+	results(put(entry(a, []int{1}, 1), entry(b, m{"a": strings.Repeat("x", 1024)}, 2)),
+		fail(a, "VALIDATION_ERROR"), fail(b, "VALIDATION_ERROR"))
+	results(get(a, missing, gone.Player.ID, a, b),
+		ok(a, `{"mmr":1}`, 1), fail(missing, "NOT_FOUND"), fail(gone.Player.ID, "ACCOUNT_ARCHIVED"),
+		fail(a, "VALIDATION_ERROR"), ok(b, `{"mmr":3}`, 2))
+
+	// Quá 20: chỉ phần dư bị từ chối, và phần dư không được ghi.
+	ids := make([]string, 0, 22)
+	items := make([]any, 0, 22)
+	want := make([]batchResult, 0, 22)
+	for i := range 20 {
+		id := fmt.Sprintf("00000000-0000-0000-0000-%012d", i+1)
+		ids, items, want = append(ids, id), append(items, entry(id, m{}, 0)), append(want, fail(id, "NOT_FOUND"))
+	}
+	for _, id := range []string{a, b} {
+		ids, items, want = append(ids, id), append(items, entry(id, m{"mmr": 100}, 1)), append(want, fail(id, "VALIDATION_ERROR"))
+	}
+	results(put(items...), want...)
+	results(get(ids...), want...)
+	results(get(a), ok(a, `{"mmr":1}`, 1))
+
+	// Lỗi cả request.
+	expect(t, get(), 400, "INVALID_REQUEST")
+	expect(t, put(), 400, "INVALID_REQUEST")
+	expect(t, call(t, c, "PUT", target, secret, "text"), 400, "INVALID_REQUEST")
+	expect(t, call(t, c, "GET", e.internal.URL+"/internal/data/unknown?user_ids="+a, secret, nil), 404, "NOT_FOUND")
+	for _, method := range []string{"GET", "PUT"} {
+		expect(t, call(t, c, method, target+"?user_ids="+a, one.AccessToken, m{}), 401, "UNAUTHORIZED")
+		expect(t, call(t, c, method, e.public.URL+path, secret, m{}), 404, "NOT_FOUND")
+	}
+}
