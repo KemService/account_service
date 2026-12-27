@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/KemService/account_service/internal/platform/fault"
@@ -39,7 +40,7 @@ func (s *Service) signedIn(ctx context.Context, item statusItem) (Result, error)
 }
 
 // Status kiểm tra người chơi, phiên, game và lệnh cấm theo đúng thứ tự đó.
-func (s *Service) Status(ctx context.Context, item statusItem, gameCode string) (Result, error) {
+func (s *Service) Status(ctx context.Context, item statusItem, gameCode string, readData bool) (Result, error) {
 	res, err := s.signedIn(ctx, item)
 	if err != nil {
 		return Result{}, err
@@ -48,11 +49,15 @@ func (s *Service) Status(ctx context.Context, item statusItem, gameCode string) 
 	if err != nil {
 		return Result{}, err
 	}
-	return s.allow(ctx, res, g.ID)
+	res, err = s.allow(ctx, res, g.ID)
+	if err != nil {
+		return Result{}, err
+	}
+	return s.withData(ctx, res, g.ID, readData)
 }
 
 // statusBatch kiểm tra nhiều phiên cho một game, mỗi phần tử một kết quả.
-func (s *Service) statusBatch(r *http.Request, gameID string, raw []json.RawMessage) []statusResult {
+func (s *Service) statusBatch(r *http.Request, gameID string, raw []json.RawMessage, readData bool) []statusResult {
 	items := make([]statusItem, len(raw))
 	invalid := make([]bool, len(raw))
 	for i := range raw {
@@ -76,6 +81,10 @@ func (s *Service) statusBatch(r *http.Request, gameID string, raw []json.RawMess
 		if err != nil {
 			return nil, err
 		}
+		res, err = s.withData(r.Context(), res, gameID, readData)
+		if err != nil {
+			return nil, err
+		}
 		return res, nil
 	})
 	results := make([]statusResult, len(raw))
@@ -93,7 +102,16 @@ func (s *Service) registerStatus(mux *http.ServeMux, guard func(http.HandlerFunc
 			httpx.Error(w, r, fault.New(fault.Invalid, fault.CodeInvalidRequest, "session_id is required"))
 			return
 		}
-		res, err := s.Status(r.Context(), item, r.PathValue("game_code"))
+		// Tùy chọn, mặc định false.
+		var readData bool
+		if raw := r.URL.Query().Get("read_user_data"); raw != "" {
+			var err error
+			if readData, err = strconv.ParseBool(raw); err != nil {
+				httpx.Error(w, r, fault.New(fault.Invalid, fault.CodeInvalidRequest, "read_user_data must be true or false"))
+				return
+			}
+		}
+		res, err := s.Status(r.Context(), item, r.PathValue("game_code"), readData)
 		if err != nil {
 			httpx.Error(w, r, err)
 			return
@@ -105,6 +123,8 @@ func (s *Service) registerStatus(mux *http.ServeMux, guard func(http.HandlerFunc
 		var req struct {
 			// Từng phần tử giải mã riêng để một phần tử sai kiểu không làm hỏng cả request.
 			Items []json.RawMessage `json:"items"`
+			// Tùy chọn, áp dụng cho mọi phần tử.
+			ReadUserData bool `json:"read_user_data"`
 		}
 		if err == nil {
 			err = httpx.Decode(r, &req)
@@ -116,6 +136,6 @@ func (s *Service) registerStatus(mux *http.ServeMux, guard func(http.HandlerFunc
 			httpx.Error(w, r, err)
 			return
 		}
-		httpx.OK(w, s.statusBatch(r, g.ID, req.Items))
+		httpx.OK(w, s.statusBatch(r, g.ID, req.Items, req.ReadUserData))
 	}))
 }

@@ -2,7 +2,9 @@ package test
 
 import (
 	"context"
+	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 )
 
@@ -39,6 +41,20 @@ func TestPlayerStatus(t *testing.T) {
 	if got := decode[verified](t, expect(t, status(a.UserID, a.SessionID, "chess"), 200, "OK")); got != a {
 		t.Fatalf("status = %+v", got)
 	}
+	// read_user_data là tùy chọn; không gửi thì không có user_data.
+	read := func(value string) response {
+		return status(a.UserID, a.SessionID+"&read_user_data="+value, "chess")
+	}
+	withData := fmt.Sprintf(`{"user_id":"%s","session_id":"%s","user_data":{},"user_data_version":0}`, a.UserID, a.SessionID)
+	if r := expect(t, read("true"), 200, "OK"); string(r.Data) != withData {
+		t.Fatalf("data = %s", r.Data)
+	}
+	for _, r := range []response{status(a.UserID, a.SessionID, "chess"), read("false")} {
+		if expect(t, r, 200, "OK"); strings.Contains(string(r.Data), "user_data") {
+			t.Fatalf("data = %s", r.Data)
+		}
+	}
+	expect(t, read("yes"), 400, "INVALID_REQUEST")
 	expect(t, status(a.UserID, "", "chess"), 400, "INVALID_REQUEST")
 	expect(t, status(a.UserID, "nope", "chess"), 403, "INVALID_TOKEN")
 	expect(t, status(chess.ID, a.SessionID, "chess"), 404, "NOT_FOUND")
@@ -79,6 +95,10 @@ func TestPlayerStatus(t *testing.T) {
 		if got[i].ErrorCode != code || got[i].Success != (code == "") {
 			t.Fatalf("batch[%d] = %+v, want %q", i, got[i], code)
 		}
+	}
+	items := batchItems(t, call(t, c, "POST", batch, secret, m{"items": []any{a, d}, "read_user_data": true}))
+	if len(items) != 2 || string(items[0].Data) != withData || string(items[1].Data) != "null" {
+		t.Fatalf("batch = %+v", items)
 	}
 	expect(t, call(t, c, "POST", batch, secret, m{"items": []any{}}), 400, "INVALID_REQUEST")
 

@@ -56,7 +56,7 @@ type Service struct {
 type Result struct {
 	UserID    string `json:"user_id"`
 	SessionID string `json:"session_id"`
-	// Hai trường dưới chỉ có khi request xác thực yêu cầu read_user_data.
+	// Hai trường dưới chỉ có khi request yêu cầu read_user_data.
 	UserData        json.RawMessage `json:"user_data,omitempty"`
 	UserDataVersion *int64          `json:"user_data_version,omitempty"`
 }

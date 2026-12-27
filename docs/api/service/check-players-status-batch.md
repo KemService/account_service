@@ -18,6 +18,7 @@ A `SECRET_KEY` as `Authorization: Bearer <SECRET_KEY>`.
 | `items` | body | object array | yes | At least one element. Only the first 20 are processed. The whole body is at most 64 KB. |
 | `items[i].user_id` | body | string (UUID) | yes | `user_id` returned by authenticate. |
 | `items[i].session_id` | body | string (UUID) | yes | `session_id` returned by authenticate. |
+| `read_user_data` | body | boolean | no | `true` also returns the data of every player in this game. Default `false`. |
 
 ## Request
 
@@ -77,6 +78,26 @@ Content-Type: application/json; charset=utf-8
 | `[i].error_code` | string | `""` on success. |
 | `[i].error_message` | string | `""` on success. |
 | `[i].data` | object or null | `user_id` and `session_id` on success, `null` on failure. |
+| `[i].data.user_data` | object | Only with `read_user_data`. The stored JSON object, `{}` if there is none. |
+| `[i].data.user_data_version` | integer | Only with `read_user_data`. `0` if there is no data. Send it as `version` when you [save the data](put-user-data-batch.md). |
+
+With `"read_user_data": true`, a successful element looks like this:
+
+```json
+{
+  "user_id": "0c4f2a9e-7b3d-4e51-9a86-2f1d5c7b8a30",
+  "session_id": "8d1b6c40-2f97-4a3e-b0c5-6e9a1d4f7b22",
+  "success": true,
+  "error_code": "",
+  "error_message": "",
+  "data": {
+    "user_id": "0c4f2a9e-7b3d-4e51-9a86-2f1d5c7b8a30",
+    "session_id": "8d1b6c40-2f97-4a3e-b0c5-6e9a1d4f7b22",
+    "user_data": {"mmr": 1500, "skin": "gold"},
+    "user_data_version": 3
+  }
+}
+```
 
 ## Item error codes
 
