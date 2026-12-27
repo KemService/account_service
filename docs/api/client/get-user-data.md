@@ -2,7 +2,7 @@
 
 [Game Client API](README.md) · [All endpoints](endpoints.md) · [Error codes](errors.md)
 
-`GET /api/v1/me/data/{game_code}`
+`POST /api/v1/me/data/read`
 
 Reads the player's JSON data for one game. Each game has its own object.
 
@@ -14,14 +14,17 @@ Reads the player's JSON data for one game. Each game has its own object.
 
 | Name | In | Type | Required | Description |
 |---|---|---|---|---|
-| `game_code` | path | string | yes | Code of your game, given by the operator. |
+| `game_code` | body | string | yes | Code of your game, given by the operator. |
 
 ## Request
 
 ```http
-GET /api/v1/me/data/chess HTTP/1.1
+POST /api/v1/me/data/read HTTP/1.1
 Host: <public-host>
 Authorization: Bearer <access_token>
+Content-Type: application/json
+
+{"game_code": "chess"}
 ```
 
 ## Response
@@ -65,6 +68,7 @@ Content-Type: application/json; charset=utf-8
 
 | HTTP | `error_code` | When | What to do |
 |---|---|---|---|
+| 400 | `INVALID_REQUEST` | The body is not a single JSON object, a field has the wrong JSON type, or `game_code` is missing. | Fix the request. This is a client bug. |
 | 401 | `INVALID_TOKEN` | The access token is missing, expired or revoked. | Call [refresh-token](refresh-token.md) once and retry. If it fails again, show the sign-in screen. |
 | 403 | `USER_BANNED` | The account is banned, or banned from this game. `data` holds `reason` and `expires_at`. | Show `error_message` to the player. |
 | 404 | `NOT_FOUND` | No game has this `game_code`. | Check the game code configured in your client. |
@@ -92,4 +96,4 @@ Content-Type: application/json; charset=utf-8
 
 ## Related
 
-- [Save game data](put-user-data.md): `PUT /api/v1/me/data/{game_code}`
+- [Save game data](put-user-data.md): `PUT /api/v1/me/data`

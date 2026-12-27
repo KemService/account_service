@@ -50,7 +50,7 @@ func TestBatchUserData(t *testing.T) {
 	expect(t, call(t, root, "POST", adm+"/games", "", m{"code": "chess", "name": "Chess", "max_user_data_kb": 1}), 201, "OK")
 	secret := createKey(t, root, adm, "matchmaking").SecretKey
 
-	path := "/internal/data/chess"
+	path := "/internal/users/data/batch"
 	target := e.internal.URL + path
 	const missing = "00000000-0000-0000-0000-000000000000"
 
@@ -77,11 +77,11 @@ func TestBatchUserData(t *testing.T) {
 	}
 	put := func(items ...any) response {
 		t.Helper()
-		return call(t, c, "PUT", target, secret, m{"items": items})
+		return call(t, c, "PUT", target, secret, m{"game_code": "chess", "items": items})
 	}
 	get := func(ids ...string) response {
 		t.Helper()
-		return call(t, c, "GET", target+"?user_ids="+strings.Join(ids, ","), secret, nil)
+		return call(t, c, "POST", target+"/read", secret, m{"game_code": "chess", "user_ids": ids})
 	}
 	a, b := one.Player.ID, two.Player.ID
 
@@ -132,10 +132,10 @@ func TestBatchUserData(t *testing.T) {
 	expect(t, get(), 400, "INVALID_REQUEST")
 	expect(t, put(), 400, "INVALID_REQUEST")
 	expect(t, call(t, c, "PUT", target, secret, "text"), 400, "INVALID_REQUEST")
-	expect(t, call(t, c, "GET", e.internal.URL+"/internal/data/unknown?user_ids="+a, secret, nil), 404, "NOT_FOUND")
-	for _, method := range []string{"GET", "PUT"} {
-		expect(t, call(t, c, method, target+"?user_ids="+a, one.AccessToken, m{}), 401, "UNAUTHORIZED")
-		expect(t, call(t, c, method, e.public.URL+path, secret, m{}), 404, "NOT_FOUND")
+	expect(t, call(t, c, "POST", target+"/read", secret, m{"game_code": "unknown", "user_ids": []string{a}}), 404, "NOT_FOUND")
+	for method, suffix := range map[string]string{"POST": "/read", "PUT": ""} {
+		expect(t, call(t, c, method, target+suffix, one.AccessToken, m{}), 401, "UNAUTHORIZED")
+		expect(t, call(t, c, method, e.public.URL+path+suffix, secret, m{}), 404, "NOT_FOUND")
 	}
 }
 

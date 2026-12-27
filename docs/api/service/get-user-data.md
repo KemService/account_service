@@ -2,7 +2,7 @@
 
 [Service API](README.md) · [All endpoints](endpoints.md) · [Error codes](errors.md)
 
-`GET /internal/users/{user_id}/data/{game_code}`
+`POST /internal/users/data/read`
 
 Reads one player's JSON data for one game. No player token is needed.
 
@@ -14,15 +14,18 @@ A `SECRET_KEY` as `Authorization: Bearer <SECRET_KEY>`. The player's token is ne
 
 | Name | In | Type | Required | Description |
 |---|---|---|---|---|
-| `user_id` | path | string (UUID) | yes | Player ID, from [authenticate](authenticate-user.md). |
-| `game_code` | path | string | yes | Game code declared on the Admin **Games** page. |
+| `user_id` | body | string (UUID) | yes | Player ID, from [authenticate](authenticate-user.md). |
+| `game_code` | body | string | yes | Game code declared on the Admin **Games** page. |
 
 ## Request
 
 ```http
-GET /internal/users/0c4f2a9e-7b3d-4e51-9a86-2f1d5c7b8a30/data/chess HTTP/1.1
+POST /internal/users/data/read HTTP/1.1
 Host: <service-host>
 Authorization: Bearer <SECRET_KEY>
+Content-Type: application/json
+
+{"user_id": "0c4f2a9e-7b3d-4e51-9a86-2f1d5c7b8a30", "game_code": "chess"}
 ```
 
 ## Response
@@ -67,6 +70,7 @@ Content-Type: application/json; charset=utf-8
 | HTTP | `error_code` | When | What to do |
 |---|---|---|---|
 | 401 | `UNAUTHORIZED` | The key is missing, wrong, disabled or deleted. | Check the configured key. Do not retry with the same one. |
+| 400 | `INVALID_REQUEST` | The body is not a single JSON object, a field has the wrong JSON type, or `user_id` or `game_code` is missing. | Fix the caller. |
 | 404 | `NOT_FOUND` | `user_id` is not a UUID, the player does not exist, or no game has this code. `error_message` tells which. | Check the ID and the game code. |
 | 403 | `GAME_DISABLED` | The game is switched off. | Stop serving the game. |
 | 403 | `ACCOUNT_ARCHIVED` | The player asked to delete the account. `data` holds `archived_at` and `deletable_at`. | Skip this player. |
@@ -93,5 +97,5 @@ Content-Type: application/json; charset=utf-8
 
 ## Related
 
-- [Save a player's data](put-user-data.md): `PUT /internal/users/{user_id}/data/{game_code}`
-- [Get data of several players](get-user-data-batch.md): `GET /internal/data/{game_code}`
+- [Save a player's data](put-user-data.md): `PUT /internal/users/data`
+- [Get data of several players](get-user-data-batch.md): `POST /internal/users/data/batch/read`

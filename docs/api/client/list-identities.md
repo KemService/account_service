@@ -68,6 +68,6 @@ Content-Type: application/json; charset=utf-8
 
 ## Related
 
-- [Link a social account](link-identity.md): `PUT /api/v1/auth/identities/{provider}`
-- [Unlink a social account](unlink-identity.md): `DELETE /api/v1/auth/identities/{provider}`
+- [Link a social account](link-identity.md): `PUT /api/v1/auth/identities`
+- [Unlink a social account](unlink-identity.md): `DELETE /api/v1/auth/identities`
 - [Change or set the password](change-password.md): `POST /api/v1/auth/password`

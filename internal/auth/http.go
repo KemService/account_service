@@ -132,8 +132,15 @@ func (s *Service) RegisterPublic(mux *http.ServeMux) {
 		httpx.OK(w, list)
 	}))
 
-	mux.HandleFunc("DELETE /api/v1/auth/sessions/{id}", s.Guard(func(w http.ResponseWriter, r *http.Request) {
-		id, err := httpx.ID(r, "id")
+	mux.HandleFunc("POST /api/v1/auth/sessions/revoke", s.Guard(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			SessionID string `json:"session_id"`
+		}
+		var id string
+		err := httpx.Decode(r, &req)
+		if err == nil {
+			id, err = httpx.ParseID("session_id", req.SessionID)
+		}
 		if err == nil {
 			err = s.Revoke(r.Context(), httpx.ActorFrom(r.Context()).ID, id)
 		}

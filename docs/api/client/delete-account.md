@@ -134,4 +134,4 @@ Content-Type: application/json; charset=utf-8
 ## Related
 
 - [List sign-in methods](list-identities.md): `GET /api/v1/auth/identities`
-- [Social sign-in](social-login.md): `POST /api/v1/auth/social/{provider}`
+- [Social sign-in](social-login.md): `POST /api/v1/auth/social`

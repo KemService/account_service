@@ -2,7 +2,7 @@
 
 [Game Client API](README.md) · [All endpoints](endpoints.md) · [Error codes](errors.md)
 
-`PUT /api/v1/auth/identities/{provider}`
+`PUT /api/v1/auth/identities`
 
 Adds Google, Facebook or Apple sign-in to the signed-in account. A guest who links becomes a normal account.
 
@@ -14,19 +14,19 @@ Adds Google, Facebook or Apple sign-in to the signed-in account. A guest who lin
 
 | Name | In | Type | Required | Description |
 |---|---|---|---|---|
-| `provider` | path | string | yes | `google`, `facebook` or `apple`. |
+| `provider` | body | string | yes | `google`, `facebook` or `apple`. |
 | `token` | body | string | yes | Provider token, same kind as in [social sign-in](social-login.md). |
 | `current_password` | body | string | if the account has a password | Leave it out otherwise. |
 
 ## Request
 
 ```http
-PUT /api/v1/auth/identities/google HTTP/1.1
+PUT /api/v1/auth/identities HTTP/1.1
 Host: <public-host>
 Authorization: Bearer <access_token>
 Content-Type: application/json
 
-{"token": "<google_id_token>", "current_password": "correct-horse-battery"}
+{"provider": "google", "token": "<google_id_token>", "current_password": "correct-horse-battery"}
 ```
 
 ## Response
@@ -45,10 +45,10 @@ Content-Type: application/json; charset=utf-8
 | HTTP | `error_code` | When | What to do |
 |---|---|---|---|
 | 400 | `VALIDATION_ERROR` | `current_password` is wrong, or `token` is empty (`data.field` tells which). | Ask again. |
-| 400 | `INVALID_REQUEST` | The body is not a single JSON object, or a field has the wrong JSON type. | Fix the request. This is a client bug. |
+| 400 | `INVALID_REQUEST` | The body is not a single JSON object, a field has the wrong JSON type, or `provider` is missing. | Fix the request. This is a client bug. |
 | 401 | `INVALID_TOKEN` | The access token is missing, expired or revoked. | Call [refresh-token](refresh-token.md) once and retry. If it fails again, show the sign-in screen. |
 | 403 | `USER_BANNED` | The account is banned. `data` holds `reason` and `expires_at` (`null` = permanent). | Show `error_message` to the player and stop. |
-| 404 | `NOT_FOUND` | `provider` is not `google`, `facebook` or `apple`. | Fix the URL. |
+| 404 | `NOT_FOUND` | `provider` is not `google`, `facebook` or `apple`. | Fix the request. |
 | 403 | `PROVIDER_DISABLED` | The provider is not enabled on the server. | Hide this sign-in button. |
 | 401 | `SOCIAL_TOKEN_INVALID` | The provider token is wrong, expired or issued for another app. | Sign in again with the provider SDK and send the new token. |
 | 503 | `SERVICE_UNAVAILABLE` | The provider cannot be reached or is misconfigured on the server. | Retry later. |
@@ -79,5 +79,5 @@ Content-Type: application/json; charset=utf-8
 ## Related
 
 - [List sign-in methods](list-identities.md): `GET /api/v1/auth/identities`
-- [Unlink a social account](unlink-identity.md): `DELETE /api/v1/auth/identities/{provider}`
-- [Social sign-in](social-login.md): `POST /api/v1/auth/social/{provider}`
+- [Unlink a social account](unlink-identity.md): `DELETE /api/v1/auth/identities`
+- [Social sign-in](social-login.md): `POST /api/v1/auth/social`

@@ -2,7 +2,7 @@
 
 [Game Client API](README.md) · [All endpoints](endpoints.md) · [Error codes](errors.md)
 
-`POST /api/v1/auth/social/{provider}`
+`POST /api/v1/auth/social`
 
 Signs in with a Google, Facebook or Apple token obtained by the provider's SDK. The first time, an account is created.
 
@@ -14,7 +14,7 @@ No authentication. Do not send an `Authorization` header.
 
 | Name | In | Type | Required | Description |
 |---|---|---|---|---|
-| `provider` | path | string | yes | `google`, `facebook` or `apple`. |
+| `provider` | body | string | yes | `google`, `facebook` or `apple`. |
 | `token` | body | string | yes | Google: **ID token**. Apple: **identity token**. Facebook: **access token**, or the **authentication token** (JWT) of iOS Limited Login. |
 | `display_name` | body | string | no | Up to 64 characters. Used only for a new account; falls back to the name in the token. Apple tokens carry no name, so send it. |
 
@@ -23,31 +23,31 @@ No authentication. Do not send an `Authorization` header.
 **Google**
 
 ```http
-POST /api/v1/auth/social/google HTTP/1.1
+POST /api/v1/auth/social HTTP/1.1
 Host: <public-host>
 Content-Type: application/json
 
-{"token": "<google_id_token>"}
+{"provider": "google", "token": "<google_id_token>"}
 ```
 
 **Apple**
 
 ```http
-POST /api/v1/auth/social/apple HTTP/1.1
+POST /api/v1/auth/social HTTP/1.1
 Host: <public-host>
 Content-Type: application/json
 
-{"token": "<apple_identity_token>", "display_name": "Alice"}
+{"provider": "apple", "token": "<apple_identity_token>", "display_name": "Alice"}
 ```
 
 **Facebook**
 
 ```http
-POST /api/v1/auth/social/facebook HTTP/1.1
+POST /api/v1/auth/social HTTP/1.1
 Host: <public-host>
 Content-Type: application/json
 
-{"token": "<facebook_access_or_authentication_token>"}
+{"provider": "facebook", "token": "<facebook_access_or_authentication_token>"}
 ```
 
 ## Response
@@ -129,8 +129,8 @@ Content-Type: application/json; charset=utf-8
 | HTTP | `error_code` | When | What to do |
 |---|---|---|---|
 | 400 | `VALIDATION_ERROR` | `token` is empty or `display_name` is invalid. | Fix the request. |
-| 400 | `INVALID_REQUEST` | The body is not a single JSON object, or a field has the wrong JSON type. | Fix the request. This is a client bug. |
-| 404 | `NOT_FOUND` | `provider` is not `google`, `facebook` or `apple`. | Fix the URL. |
+| 400 | `INVALID_REQUEST` | The body is not a single JSON object, a field has the wrong JSON type, or `provider` is missing. | Fix the request. This is a client bug. |
+| 404 | `NOT_FOUND` | `provider` is not `google`, `facebook` or `apple`. | Fix the request. |
 | 403 | `PROVIDER_DISABLED` | The provider is not enabled on the server. | Hide this sign-in button. |
 | 401 | `SOCIAL_TOKEN_INVALID` | The provider token is wrong, expired or issued for another app. | Sign in again with the provider SDK and send the new token. |
 | 503 | `SERVICE_UNAVAILABLE` | The provider cannot be reached or is misconfigured on the server. | Retry later. |
@@ -161,5 +161,5 @@ Content-Type: application/json; charset=utf-8
 
 ## Related
 
-- [Link a social account](link-identity.md): `PUT /api/v1/auth/identities/{provider}`
+- [Link a social account](link-identity.md): `PUT /api/v1/auth/identities`
 - [List sign-in methods](list-identities.md): `GET /api/v1/auth/identities`

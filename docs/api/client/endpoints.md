@@ -11,7 +11,7 @@ Base URL: `<PUBLIC_URL>` ([what it is](README.md#before-you-start)). "Token" mea
 | `POST` | `/api/v1/auth/register` | None | Create a password account | [register](register.md) |
 | `POST` | `/api/v1/auth/login` | None | Sign in with username and password | [login](login.md) |
 | `POST` | `/api/v1/auth/guest` | None | Create or sign in to a guest account | [guest-login](guest-login.md) |
-| `POST` | `/api/v1/auth/social/{provider}` | None | Sign in with Google, Facebook or Apple | [social-login](social-login.md) |
+| `POST` | `/api/v1/auth/social` | None | Sign in with Google, Facebook or Apple | [social-login](social-login.md) |
 
 ## Tokens and sessions
 
@@ -20,7 +20,7 @@ Base URL: `<PUBLIC_URL>` ([what it is](README.md#before-you-start)). "Token" mea
 | `POST` | `/api/v1/auth/refresh` | None | Get new tokens | [refresh-token](refresh-token.md) |
 | `POST` | `/api/v1/auth/logout` | Token | Sign out this device | [logout](logout.md) |
 | `GET` | `/api/v1/auth/sessions` | Token | List signed-in devices | [list-sessions](list-sessions.md) |
-| `DELETE` | `/api/v1/auth/sessions/{id}` | Token | Sign out one device | [delete-session](delete-session.md) |
+| `POST` | `/api/v1/auth/sessions/revoke` | Token | Sign out one device | [delete-session](delete-session.md) |
 | `DELETE` | `/api/v1/auth/sessions` | Token | Sign out all other devices | [delete-other-sessions](delete-other-sessions.md) |
 
 ## Linked accounts
@@ -28,8 +28,8 @@ Base URL: `<PUBLIC_URL>` ([what it is](README.md#before-you-start)). "Token" mea
 | Method | Path | Auth | Description | Details |
 |---|---|---|---|---|
 | `GET` | `/api/v1/auth/identities` | Token | List sign-in methods | [list-identities](list-identities.md) |
-| `PUT` | `/api/v1/auth/identities/{provider}` | Token | Link a social account | [link-identity](link-identity.md) |
-| `DELETE` | `/api/v1/auth/identities/{provider}` | Token | Unlink a social account | [unlink-identity](unlink-identity.md) |
+| `PUT` | `/api/v1/auth/identities` | Token | Link a social account | [link-identity](link-identity.md) |
+| `DELETE` | `/api/v1/auth/identities` | Token | Unlink a social account | [unlink-identity](unlink-identity.md) |
 
 ## Password
 
@@ -58,8 +58,8 @@ Base URL: `<PUBLIC_URL>` ([what it is](README.md#before-you-start)). "Token" mea
 
 | Method | Path | Auth | Description | Details |
 |---|---|---|---|---|
-| `GET` | `/api/v1/me/data/{game_code}` | Token | Read your game data | [get-user-data](get-user-data.md) |
-| `PUT` | `/api/v1/me/data/{game_code}` | Token | Replace your game data | [put-user-data](put-user-data.md) |
+| `POST` | `/api/v1/me/data/read` | Token | Read your game data | [get-user-data](get-user-data.md) |
+| `PUT` | `/api/v1/me/data` | Token | Replace your game data | [put-user-data](put-user-data.md) |
 
 ## Operations
 

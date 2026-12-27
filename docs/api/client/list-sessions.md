@@ -95,5 +95,5 @@ Content-Type: application/json; charset=utf-8
 
 ## Related
 
-- [Sign out one device](delete-session.md): `DELETE /api/v1/auth/sessions/{id}`
+- [Sign out one device](delete-session.md): `POST /api/v1/auth/sessions/revoke`
 - [Sign out all other devices](delete-other-sessions.md): `DELETE /api/v1/auth/sessions`

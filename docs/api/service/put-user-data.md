@@ -2,7 +2,7 @@
 
 [Service API](README.md) · [All endpoints](endpoints.md) · [Error codes](errors.md)
 
-`PUT /internal/users/{user_id}/data/{game_code}`
+`PUT /internal/users/data`
 
 Replaces the **whole** JSON object of one player for one game. It is not a merge.
 
@@ -14,20 +14,20 @@ A `SECRET_KEY` as `Authorization: Bearer <SECRET_KEY>`. The player's token is ne
 
 | Name | In | Type | Required | Description |
 |---|---|---|---|---|
-| `user_id` | path | string (UUID) | yes | Player ID, from [authenticate](authenticate-user.md). |
-| `game_code` | path | string | yes | Game code declared on the Admin **Games** page. |
+| `user_id` | body | string (UUID) | yes | Player ID, from [authenticate](authenticate-user.md). |
+| `game_code` | body | string | yes | Game code declared on the Admin **Games** page. |
 | `user_data` | body | object | yes | A JSON object. Size limit per game (default 512 KB, at most 1024 KB), measured without whitespace. No `\u0000` characters. |
 | `version` | body | integer | yes | The version you last read; `0` if there is no data yet. |
 
 ## Request
 
 ```http
-PUT /internal/users/0c4f2a9e-7b3d-4e51-9a86-2f1d5c7b8a30/data/chess HTTP/1.1
+PUT /internal/users/data HTTP/1.1
 Host: <service-host>
 Authorization: Bearer <SECRET_KEY>
 Content-Type: application/json
 
-{"user_data": {"mmr": 1516, "skin": "gold"}, "version": 3}
+{"user_id": "0c4f2a9e-7b3d-4e51-9a86-2f1d5c7b8a30", "game_code": "chess", "user_data": {"mmr": 1516, "skin": "gold"}, "version": 3}
 ```
 
 ## Response
@@ -57,7 +57,7 @@ Content-Type: application/json; charset=utf-8
 |---|---|---|---|
 | 401 | `UNAUTHORIZED` | The key is missing, wrong, disabled or deleted. | Check the configured key. Do not retry with the same one. |
 | 400 | `VALIDATION_ERROR` | `data.field` = `user_data` (not an object, too large, or cannot be stored) or `version` (missing or negative). | Fix the data. |
-| 400 | `INVALID_REQUEST` | The body is not a single JSON object, or is larger than 2 MB. | Fix the caller. |
+| 400 | `INVALID_REQUEST` | The body is not a single JSON object, is larger than 2 MB, or `user_id` or `game_code` is missing. | Fix the caller. |
 | 404 | `NOT_FOUND` | `user_id` is not a UUID, the player does not exist, or no game has this code. `error_message` tells which. | Check the ID and the game code. |
 | 403 | `GAME_DISABLED` | The game is switched off. | Stop serving the game. |
 | 403 | `ACCOUNT_ARCHIVED` | The player asked to delete the account. `data` holds `archived_at` and `deletable_at`. | Skip this player. |
@@ -85,5 +85,5 @@ Content-Type: application/json; charset=utf-8
 
 ## Related
 
-- [Get a player's data](get-user-data.md): `GET /internal/users/{user_id}/data/{game_code}`
-- [Save data of several players](put-user-data-batch.md): `PUT /internal/data/{game_code}`
+- [Get a player's data](get-user-data.md): `POST /internal/users/data/read`
+- [Save data of several players](put-user-data-batch.md): `PUT /internal/users/data/batch`

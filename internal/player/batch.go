@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/KemService/account_service/internal/game"
 	"github.com/KemService/account_service/internal/platform/fault"
 	"github.com/KemService/account_service/internal/platform/httpx"
 )
@@ -53,18 +54,32 @@ var errNoUsers = fault.New(fault.Invalid, fault.CodeInvalidRequest, "at least on
 
 // registerBatch gắn route đọc và ghi user_data của nhiều người chơi trong một game.
 func (s *Service) registerBatch(mux *http.ServeMux, guard func(http.HandlerFunc) http.HandlerFunc, games Games) {
-	const path = "/internal/data/{game_code}"
-	mux.HandleFunc("GET "+path, guard(func(w http.ResponseWriter, r *http.Request) {
-		g, err := games.ActiveByCode(r.Context(), r.PathValue("game_code"))
-		query := r.URL.Query().Get("user_ids")
-		if err == nil && query == "" {
+	const path = "/internal/users/data/batch"
+	mux.HandleFunc("POST "+path+"/read", guard(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			GameCode string `json:"game_code"`
+			// Từng phần tử giải mã riêng để một phần tử sai kiểu không làm hỏng cả request.
+			UserIDs []json.RawMessage `json:"user_ids"`
+		}
+		var g game.Game
+		err := httpx.Decode(r, &req)
+		if err == nil {
+			g, err = activeGame(r.Context(), games, req.GameCode)
+		}
+		if err == nil && len(req.UserIDs) == 0 {
 			err = errNoUsers
 		}
 		if err != nil {
 			httpx.Error(w, r, err)
 			return
 		}
-		ids := strings.Split(query, ",")
+		ids := make([]string, len(req.UserIDs))
+		for i, raw := range req.UserIDs {
+			// Phần tử không phải chuỗi để rỗng và bị báo NOT_FOUND.
+			if json.Unmarshal(raw, &ids[i]) != nil {
+				ids[i] = ""
+			}
+		}
 		httpx.OK(w, runBatch(r, ids, func(_ int, id string) (Snapshot, error) {
 			return s.withActive(r.Context(), id, func(ctx context.Context) (Snapshot, error) {
 				return s.UserData(ctx, id, g.ID)
@@ -72,13 +87,15 @@ func (s *Service) registerBatch(mux *http.ServeMux, guard func(http.HandlerFunc)
 		}))
 	}))
 	mux.HandleFunc("PUT "+path, guard(func(w http.ResponseWriter, r *http.Request) {
-		g, err := games.ActiveByCode(r.Context(), r.PathValue("game_code"))
 		var req struct {
+			GameCode string `json:"game_code"`
 			// Từng phần tử giải mã riêng để một phần tử sai kiểu không làm hỏng cả request.
 			Items []json.RawMessage `json:"items"`
 		}
+		var g game.Game
+		err := httpx.DecodeLimit(r, &req, maxBatchBody)
 		if err == nil {
-			err = httpx.DecodeLimit(r, &req, maxBatchBody)
+			g, err = activeGame(r.Context(), games, req.GameCode)
 		}
 		if err == nil && len(req.Items) == 0 {
 			err = errNoUsers

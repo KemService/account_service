@@ -81,7 +81,7 @@ Each player has one JSON object per game, shared with that player's game client.
 sequenceDiagram
     participant S as Your service
     participant A as Account Service
-    S->>A: GET /internal/users/{user_id}/data/{game_code}
+    S->>A: POST /internal/users/data/read
     A-->>S: user_data, version 3
     S->>A: PUT with new user_data and version 3
     alt nothing changed in between

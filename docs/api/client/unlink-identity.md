@@ -2,7 +2,7 @@
 
 [Game Client API](README.md) · [All endpoints](endpoints.md) · [Error codes](errors.md)
 
-`DELETE /api/v1/auth/identities/{provider}`
+`DELETE /api/v1/auth/identities`
 
 Removes a social sign-in method. The last remaining method cannot be removed.
 
@@ -14,18 +14,18 @@ Removes a social sign-in method. The last remaining method cannot be removed.
 
 | Name | In | Type | Required | Description |
 |---|---|---|---|---|
-| `provider` | path | string | yes | `google`, `facebook` or `apple`. |
-| `current_password` | body | string | if the account has a password | Without a password the body may be omitted. |
+| `provider` | body | string | yes | `google`, `facebook` or `apple`. |
+| `current_password` | body | string | if the account has a password | Leave it out if the account has no password. |
 
 ## Request
 
 ```http
-DELETE /api/v1/auth/identities/google HTTP/1.1
+DELETE /api/v1/auth/identities HTTP/1.1
 Host: <public-host>
 Authorization: Bearer <access_token>
 Content-Type: application/json
 
-{"current_password": "correct-horse-battery"}
+{"provider": "google", "current_password": "correct-horse-battery"}
 ```
 
 ## Response
@@ -44,7 +44,7 @@ Content-Type: application/json; charset=utf-8
 | HTTP | `error_code` | When | What to do |
 |---|---|---|---|
 | 400 | `VALIDATION_ERROR` | `current_password` is wrong (`data.field` = `current_password`). | Ask the player to type the password again. |
-| 400 | `INVALID_REQUEST` | The body is not a single JSON object, or a field has the wrong JSON type. | Fix the request. This is a client bug. |
+| 400 | `INVALID_REQUEST` | The body is not a single JSON object, a field has the wrong JSON type, or `provider` is missing. | Fix the request. This is a client bug. |
 | 401 | `INVALID_TOKEN` | The access token is missing, expired or revoked. | Call [refresh-token](refresh-token.md) once and retry. If it fails again, show the sign-in screen. |
 | 403 | `USER_BANNED` | The account is banned. `data` holds `reason` and `expires_at` (`null` = permanent). | Show `error_message` to the player and stop. |
 | 404 | `NOT_FOUND` | Unknown provider, or that provider is not linked. | Reload [list-identities](list-identities.md). |
@@ -69,5 +69,5 @@ Content-Type: application/json; charset=utf-8
 ## Related
 
 - [List sign-in methods](list-identities.md): `GET /api/v1/auth/identities`
-- [Link a social account](link-identity.md): `PUT /api/v1/auth/identities/{provider}`
+- [Link a social account](link-identity.md): `PUT /api/v1/auth/identities`
 - [Change or set the password](change-password.md): `POST /api/v1/auth/password`

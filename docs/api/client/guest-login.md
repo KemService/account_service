@@ -151,4 +151,4 @@ Content-Type: application/json; charset=utf-8
 ## Related
 
 - [Change or set the password](change-password.md): `POST /api/v1/auth/password`
-- [Link a social account](link-identity.md): `PUT /api/v1/auth/identities/{provider}`
+- [Link a social account](link-identity.md): `PUT /api/v1/auth/identities`

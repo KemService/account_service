@@ -2,7 +2,7 @@
 
 [Game Client API](README.md) · [All endpoints](endpoints.md) · [Error codes](errors.md)
 
-`DELETE /api/v1/auth/sessions/{id}`
+`POST /api/v1/auth/sessions/revoke`
 
 Revokes one session from the [session list](list-sessions.md).
 
@@ -14,14 +14,17 @@ Revokes one session from the [session list](list-sessions.md).
 
 | Name | In | Type | Required | Description |
 |---|---|---|---|---|
-| `id` | path | string (UUID) | yes | Session ID. |
+| `session_id` | body | string (UUID) | yes | Session ID. |
 
 ## Request
 
 ```http
-DELETE /api/v1/auth/sessions/9c6e2d81-4f0a-4b35-a7c9-1e8d5b0f4a26 HTTP/1.1
+POST /api/v1/auth/sessions/revoke HTTP/1.1
 Host: <public-host>
 Authorization: Bearer <access_token>
+Content-Type: application/json
+
+{"session_id": "9c6e2d81-4f0a-4b35-a7c9-1e8d5b0f4a26"}
 ```
 
 ## Response
@@ -39,6 +42,7 @@ Content-Type: application/json; charset=utf-8
 
 | HTTP | `error_code` | When | What to do |
 |---|---|---|---|
+| 400 | `INVALID_REQUEST` | The body is not a single JSON object, or `session_id` is missing. | Fix the request. This is a client bug. |
 | 401 | `INVALID_TOKEN` | The access token is missing, expired or revoked. | Call [refresh-token](refresh-token.md) once and retry. If it fails again, show the sign-in screen. |
 | 403 | `USER_BANNED` | The account is banned. `data` holds `reason` and `expires_at` (`null` = permanent). | Show `error_message` to the player and stop. |
 | 404 | `NOT_FOUND` | No session of this player has that ID. | Reload the session list. |
@@ -60,7 +64,7 @@ Content-Type: application/json; charset=utf-8
 
 ## Notes
 
-- Deleting the current session is the same as [logging out](logout.md).
+- Revoking the current session is the same as [logging out](logout.md).
 
 ## Related
 

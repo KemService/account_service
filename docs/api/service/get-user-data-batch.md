@@ -2,7 +2,7 @@
 
 [Service API](README.md) · [All endpoints](endpoints.md) · [Error codes](errors.md)
 
-`GET /internal/data/{game_code}`
+`POST /internal/users/data/batch/read`
 
 Reads the data of up to 20 players in one game.
 
@@ -14,15 +14,18 @@ A `SECRET_KEY` as `Authorization: Bearer <SECRET_KEY>`. The player's token is ne
 
 | Name | In | Type | Required | Description |
 |---|---|---|---|---|
-| `game_code` | path | string | yes | Game code declared on the Admin **Games** page. |
-| `user_ids` | query | string | yes | Player IDs separated by commas. Only the first 20 are read. |
+| `game_code` | body | string | yes | Game code declared on the Admin **Games** page. |
+| `user_ids` | body | string array | yes | Player IDs. Only the first 20 are read. The whole body is at most 64 KB. |
 
 ## Request
 
 ```http
-GET /internal/data/chess?user_ids=0c4f2a9e-7b3d-4e51-9a86-2f1d5c7b8a30,7e1b9d42-3a6f-4c08-b5d1-94f2e8a0c613 HTTP/1.1
+POST /internal/users/data/batch/read HTTP/1.1
 Host: <service-host>
 Authorization: Bearer <SECRET_KEY>
+Content-Type: application/json
+
+{"game_code": "chess", "user_ids": ["0c4f2a9e-7b3d-4e51-9a86-2f1d5c7b8a30", "7e1b9d42-3a6f-4c08-b5d1-94f2e8a0c613"]}
 ```
 
 ## Response
@@ -82,7 +85,7 @@ These appear inside an element of `data`, while the request itself returns HTTP 
 | HTTP | `error_code` | When | What to do |
 |---|---|---|---|
 | 401 | `UNAUTHORIZED` | The key is missing, wrong, disabled or deleted. | Check the configured key. Do not retry with the same one. |
-| 400 | `INVALID_REQUEST` | `user_ids` is missing or empty. | Fix the caller. |
+| 400 | `INVALID_REQUEST` | Invalid JSON, body over 64 KB, or `game_code` or `user_ids` missing or empty. | Fix the caller. |
 | 404 | `NOT_FOUND` | No game has this code. | Check the configured game code. |
 | 403 | `GAME_DISABLED` | The game is switched off. | Stop serving the game; retry much later. |
 | 500 | `INTERNAL_ERROR` | Unexpected server error. | Retry later. Report the `X-Request-Id` response header to the operator. |
@@ -103,5 +106,5 @@ Content-Type: application/json; charset=utf-8
 
 ## Related
 
-- [Save data of several players](put-user-data-batch.md): `PUT /internal/data/{game_code}`
-- [Get a player's data](get-user-data.md): `GET /internal/users/{user_id}/data/{game_code}`
+- [Save data of several players](put-user-data-batch.md): `PUT /internal/users/data/batch`
+- [Get a player's data](get-user-data.md): `POST /internal/users/data/read`

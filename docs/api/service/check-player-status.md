@@ -2,7 +2,7 @@
 
 [Service API](README.md) · [All endpoints](endpoints.md) · [Error codes](errors.md)
 
-`GET /internal/users/{user_id}/status/{game_code}`
+`POST /internal/users/status`
 
 Checks that a player you already authenticated is still signed in and may still play, without their access token. It can also return the player's data for that game. Call it from time to time on long connections.
 
@@ -16,17 +16,20 @@ A `SECRET_KEY` as `Authorization: Bearer <SECRET_KEY>`.
 
 | Name | In | Type | Required | Description |
 |---|---|---|---|---|
-| `user_id` | path | string (UUID) | yes | `user_id` returned by authenticate. |
-| `game_code` | path | string | yes | Game code declared on the Admin **Games** page. |
-| `session_id` | query | string (UUID) | yes | `session_id` returned by authenticate. |
-| `read_user_data` | query | boolean | no | `true` also returns the data of this player in this game. Default `false`. |
+| `user_id` | body | string (UUID) | yes | `user_id` returned by authenticate. |
+| `game_code` | body | string | yes | Game code declared on the Admin **Games** page. |
+| `session_id` | body | string (UUID) | yes | `session_id` returned by authenticate. |
+| `read_user_data` | body | boolean | no | `true` also returns the data of this player in this game. Default `false`. |
 
 ## Request
 
 ```http
-GET /internal/users/0c4f2a9e-7b3d-4e51-9a86-2f1d5c7b8a30/status/chess?session_id=8d1b6c40-2f97-4a3e-b0c5-6e9a1d4f7b22 HTTP/1.1
+POST /internal/users/status HTTP/1.1
 Host: <service-host>
 Authorization: Bearer <SECRET_KEY>
+Content-Type: application/json
+
+{"user_id": "0c4f2a9e-7b3d-4e51-9a86-2f1d5c7b8a30", "session_id": "8d1b6c40-2f97-4a3e-b0c5-6e9a1d4f7b22", "game_code": "chess"}
 ```
 
 ## Response
@@ -48,7 +51,7 @@ Content-Type: application/json; charset=utf-8
 }
 ```
 
-With `?session_id=<session_id>&read_user_data=true`:
+With `"read_user_data": true`:
 
 ```http
 HTTP/1.1 200 OK
@@ -81,7 +84,7 @@ Content-Type: application/json; charset=utf-8
 | HTTP | `error_code` | When | What to do |
 |---|---|---|---|
 | 401 | `UNAUTHORIZED` | The key is missing, wrong, disabled or deleted. | Check the configured key. Do not retry with the same one. |
-| 400 | `INVALID_REQUEST` | `session_id` is missing, or `read_user_data` is not `true` or `false`. | Fix the caller. |
+| 400 | `INVALID_REQUEST` | The body is not a single JSON object, a field has the wrong JSON type, or `user_id`, `session_id` or `game_code` is missing. | Fix the caller. |
 | 404 | `NOT_FOUND` | The player does not exist, `user_id` is not a UUID, or no game has this code. `error_message` tells which. | Disconnect an unknown player; check the configured game code. |
 | 403 | `ACCOUNT_ARCHIVED` | The player asked to delete the account. | Disconnect the player. |
 | 403 | `INVALID_TOKEN` | The session is not this player's, or was signed out, revoked or has expired. | Disconnect the player; the client signs in again. |
@@ -98,5 +101,5 @@ Content-Type: application/json; charset=utf-8
 
 ## Related
 
-- [Check several players](check-players-status-batch.md): `POST /internal/status/{game_code}`
+- [Check several players](check-players-status-batch.md): `POST /internal/users/status/batch`
 - [Authenticate a player](authenticate-user.md): `POST /internal/users/authenticate`

@@ -35,27 +35,31 @@ func TestPlayerStatus(t *testing.T) {
 		t.Fatalf("verified = %+v %+v", a, b)
 	}
 
+	statusURL := e.internal.URL + "/internal/users/status"
 	status := func(user, session, game string) response {
-		return call(t, c, "GET", e.internal.URL+"/internal/users/"+user+"/status/"+game+"?session_id="+session, secret, nil)
+		return call(t, c, "POST", statusURL, secret, m{"user_id": user, "session_id": session, "game_code": game})
 	}
 	if got := decode[verified](t, expect(t, status(a.UserID, a.SessionID, "chess"), 200, "OK")); got != a {
 		t.Fatalf("status = %+v", got)
 	}
 	// read_user_data là tùy chọn; không gửi thì không có user_data.
-	read := func(value string) response {
-		return status(a.UserID, a.SessionID+"&read_user_data="+value, "chess")
+	read := func(value any) response {
+		return call(t, c, "POST", statusURL, secret,
+			m{"user_id": a.UserID, "session_id": a.SessionID, "game_code": "chess", "read_user_data": value})
 	}
 	withData := fmt.Sprintf(`{"user_id":"%s","session_id":"%s","user_data":{},"user_data_version":0}`, a.UserID, a.SessionID)
-	if r := expect(t, read("true"), 200, "OK"); string(r.Data) != withData {
+	if r := expect(t, read(true), 200, "OK"); string(r.Data) != withData {
 		t.Fatalf("data = %s", r.Data)
 	}
-	for _, r := range []response{status(a.UserID, a.SessionID, "chess"), read("false")} {
+	for _, r := range []response{status(a.UserID, a.SessionID, "chess"), read(false)} {
 		if expect(t, r, 200, "OK"); strings.Contains(string(r.Data), "user_data") {
 			t.Fatalf("data = %s", r.Data)
 		}
 	}
 	expect(t, read("yes"), 400, "INVALID_REQUEST")
 	expect(t, status(a.UserID, "", "chess"), 400, "INVALID_REQUEST")
+	expect(t, status("", a.SessionID, "chess"), 400, "INVALID_REQUEST")
+	expect(t, status(a.UserID, a.SessionID, ""), 400, "INVALID_REQUEST")
 	expect(t, status(a.UserID, "nope", "chess"), 403, "INVALID_TOKEN")
 	expect(t, status(chess.ID, a.SessionID, "chess"), 404, "NOT_FOUND")
 	expect(t, status("nobody", a.SessionID, "chess"), 404, "NOT_FOUND")
@@ -63,7 +67,7 @@ func TestPlayerStatus(t *testing.T) {
 	other := decode[tokens](t, expect(t, call(t, c, "POST", api+"/auth/register", "",
 		m{"username": "player.two", "password": "password-1"}), 201, "OK"))
 	expect(t, status(other.Player.ID, a.SessionID, "chess"), 403, "INVALID_TOKEN")
-	expect(t, call(t, c, "GET", e.internal.URL+"/internal/users/"+a.UserID+"/status/chess?session_id="+a.SessionID, "wrong", nil), 401, "UNAUTHORIZED")
+	expect(t, call(t, c, "POST", statusURL, "wrong", m{}), 401, "UNAUTHORIZED")
 
 	// Refresh giữ nguyên phiên; access token hết hạn không làm mất phiên.
 	renewed := decode[tokens](t, expect(t, call(t, c, "POST", api+"/auth/refresh", "", m{"refresh_token": first.RefreshToken}), 200, "OK"))
@@ -77,7 +81,7 @@ func TestPlayerStatus(t *testing.T) {
 	expect(t, status(a.UserID, a.SessionID, "chess"), 200, "OK")
 
 	// Đăng xuất chỉ làm mất phiên đó; batch trả mỗi phần tử một kết quả.
-	batch := e.internal.URL + "/internal/status/chess"
+	batch := e.internal.URL + "/internal/users/status/batch"
 	fresh := decode[tokens](t, expect(t, call(t, c, "POST", api+"/auth/login", "", cred), 200, "OK"))
 	d := verify(fresh.AccessToken)
 	expect(t, call(t, c, "POST", api+"/auth/logout", fresh.AccessToken, nil), 200, "OK")
@@ -86,7 +90,7 @@ func TestPlayerStatus(t *testing.T) {
 		verified
 		Success   bool   `json:"success"`
 		ErrorCode string `json:"error_code"`
-	}](t, expect(t, call(t, c, "POST", batch, secret, m{"items": []any{a, d, a, "x", m{"user_id": a.UserID}}}), 200, "OK"))
+	}](t, expect(t, call(t, c, "POST", batch, secret, m{"game_code": "chess", "items": []any{a, d, a, "x", m{"user_id": a.UserID}}}), 200, "OK"))
 	want := []string{"", "INVALID_TOKEN", "VALIDATION_ERROR", "INVALID_REQUEST", "INVALID_REQUEST"}
 	if len(got) != len(want) {
 		t.Fatalf("batch = %+v", got)
@@ -96,11 +100,11 @@ func TestPlayerStatus(t *testing.T) {
 			t.Fatalf("batch[%d] = %+v, want %q", i, got[i], code)
 		}
 	}
-	items := batchItems(t, call(t, c, "POST", batch, secret, m{"items": []any{a, d}, "read_user_data": true}))
+	items := batchItems(t, call(t, c, "POST", batch, secret, m{"game_code": "chess", "items": []any{a, d}, "read_user_data": true}))
 	if len(items) != 2 || string(items[0].Data) != withData || string(items[1].Data) != "null" {
 		t.Fatalf("batch = %+v", items)
 	}
-	expect(t, call(t, c, "POST", batch, secret, m{"items": []any{}}), 400, "INVALID_REQUEST")
+	expect(t, call(t, c, "POST", batch, secret, m{"game_code": "chess", "items": []any{}}), 400, "INVALID_REQUEST")
 
 	// Ban, hết hạn phiên và chờ xóa tài khoản.
 	expect(t, call(t, root, "POST", adm+"/players/"+a.UserID+"/bans", "", m{"game_id": chess.ID, "reason": "cheating"}), 201, "OK")

@@ -40,9 +40,17 @@ type saveDataBody struct {
 	Version  *int64          `json:"version"`
 }
 
-// ownGame trả game trong đường dẫn nếu đang bật và người chơi không bị ban ở đó.
-func ownGame(r *http.Request, games Games, bans GameBans) (game.Game, error) {
-	g, err := games.ActiveByCode(r.Context(), r.PathValue("game_code"))
+// activeGame trả game theo game_code bắt buộc nếu đang bật.
+func activeGame(ctx context.Context, games Games, code string) (game.Game, error) {
+	if err := httpx.Required("game_code", code); err != nil {
+		return game.Game{}, err
+	}
+	return games.ActiveByCode(ctx, code)
+}
+
+// ownGame trả game nếu đang bật và người chơi không bị ban ở đó.
+func ownGame(r *http.Request, games Games, bans GameBans, code string) (game.Game, error) {
+	g, err := activeGame(r.Context(), games, code)
 	if err != nil {
 		return g, err
 	}
@@ -51,8 +59,15 @@ func ownGame(r *http.Request, games Games, bans GameBans) (game.Game, error) {
 
 // RegisterPublic gắn route của người chơi; guard yêu cầu access token hợp lệ.
 func (s *Service) RegisterPublic(mux *http.ServeMux, guard func(http.HandlerFunc) http.HandlerFunc, games Games, bans GameBans, confirm PasswordConfirm) {
-	mux.HandleFunc("GET /api/v1/me/data/{game_code}", guard(func(w http.ResponseWriter, r *http.Request) {
-		g, err := ownGame(r, games, bans)
+	mux.HandleFunc("POST /api/v1/me/data/read", guard(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			GameCode string `json:"game_code"`
+		}
+		var g game.Game
+		err := httpx.Decode(r, &req)
+		if err == nil {
+			g, err = ownGame(r, games, bans, req.GameCode)
+		}
 		var data Snapshot
 		if err == nil {
 			data, err = s.UserData(r.Context(), httpx.ActorFrom(r.Context()).ID, g.ID)
@@ -63,11 +78,15 @@ func (s *Service) RegisterPublic(mux *http.ServeMux, guard func(http.HandlerFunc
 		}
 		httpx.OK(w, data)
 	}))
-	mux.HandleFunc("PUT /api/v1/me/data/{game_code}", guard(func(w http.ResponseWriter, r *http.Request) {
-		g, err := ownGame(r, games, bans)
-		var req saveDataBody
+	mux.HandleFunc("PUT /api/v1/me/data", guard(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			GameCode string `json:"game_code"`
+			saveDataBody
+		}
+		var g game.Game
+		err := httpx.DecodeLimit(r, &req, maxDataBody)
 		if err == nil {
-			err = httpx.DecodeLimit(r, &req, maxDataBody)
+			g, err = ownGame(r, games, bans, req.GameCode)
 		}
 		var data Snapshot
 		if err == nil {
@@ -118,17 +137,26 @@ func (s *Service) RegisterPublic(mux *http.ServeMux, guard func(http.HandlerFunc
 // Người chơi bị ban vẫn đọc ghi được, ví dụ kết quả trận kết thúc sau khi bị ban.
 func (s *Service) RegisterInternal(mux *http.ServeMux, guard func(http.HandlerFunc) http.HandlerFunc, games Games) {
 	s.registerBatch(mux, guard, games)
-	const path = "/internal/users/{user_id}/data/{game_code}"
-	target := func(r *http.Request) (string, game.Game, error) {
-		id, err := httpx.ID(r, "user_id")
+	const path = "/internal/users/data"
+	target := func(ctx context.Context, userID, code string) (string, game.Game, error) {
+		id, err := httpx.ParseID("user_id", userID)
 		if err != nil {
 			return "", game.Game{}, err
 		}
-		g, err := games.ActiveByCode(r.Context(), r.PathValue("game_code"))
+		g, err := activeGame(ctx, games, code)
 		return id, g, err
 	}
-	mux.HandleFunc("GET "+path, guard(func(w http.ResponseWriter, r *http.Request) {
-		id, g, err := target(r)
+	mux.HandleFunc("POST "+path+"/read", guard(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			UserID   string `json:"user_id"`
+			GameCode string `json:"game_code"`
+		}
+		var id string
+		var g game.Game
+		err := httpx.Decode(r, &req)
+		if err == nil {
+			id, g, err = target(r.Context(), req.UserID, req.GameCode)
+		}
 		var data Snapshot
 		if err == nil {
 			data, err = s.withActive(r.Context(), id, func(ctx context.Context) (Snapshot, error) {
@@ -142,10 +170,16 @@ func (s *Service) RegisterInternal(mux *http.ServeMux, guard func(http.HandlerFu
 		httpx.OK(w, data)
 	}))
 	mux.HandleFunc("PUT "+path, guard(func(w http.ResponseWriter, r *http.Request) {
-		id, g, err := target(r)
-		var req saveDataBody
+		var req struct {
+			UserID   string `json:"user_id"`
+			GameCode string `json:"game_code"`
+			saveDataBody
+		}
+		var id string
+		var g game.Game
+		err := httpx.DecodeLimit(r, &req, maxDataBody)
 		if err == nil {
-			err = httpx.DecodeLimit(r, &req, maxDataBody)
+			id, g, err = target(r.Context(), req.UserID, req.GameCode)
 		}
 		var data Snapshot
 		if err == nil {

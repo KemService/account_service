@@ -91,15 +91,15 @@ func TestGuestLogin(t *testing.T) {
 	expect(t, setPassword(m{"current_password": "password-1", "new_password": "password-2"}), 200, "OK")
 
 	// Liên kết Google giữ id và user_data, guest token hết hiệu lực.
-	expect(t, call(t, c, "PUT", api+"/me/data/chess", second.AccessToken, m{"user_data": m{"lvl": 3}, "version": 0}), 200, "OK")
+	expect(t, call(t, c, "PUT", api+"/me/data", second.AccessToken, m{"game_code": "chess", "user_data": m{"lvl": 3}, "version": 0}), 200, "OK")
 	token := fake.token(rsaKey, "RS256", m{"sub": "guest-link", "email": ""})
-	expect(t, call(t, c, "PUT", api+"/auth/identities/google", second.AccessToken, m{"token": token}), 200, "OK")
+	expect(t, call(t, c, "PUT", api+"/auth/identities", second.AccessToken, m{"provider": "google", "token": token}), 200, "OK")
 	expect(t, login(m{"guest_token": second.GuestToken}), 401, "INVALID_CREDENTIALS")
-	linked := decode[guest](t, expect(t, call(t, c, "POST", api+"/auth/social/google", "", m{"token": token}), 200, "OK"))
+	linked := decode[guest](t, expect(t, call(t, c, "POST", api+"/auth/social", "", m{"provider": "google", "token": token}), 200, "OK"))
 	if linked.Player.ID != second.Player.ID || linked.Player.IsGuest {
 		t.Fatalf("linked = %+v", linked)
 	}
-	if got := string(expect(t, call(t, c, "GET", api+"/me/data/chess", linked.AccessToken, nil), 200, "OK").Data); got != `{"user_data":{"lvl":3},"version":1}` {
+	if got := string(expect(t, call(t, c, "POST", api+"/me/data/read", linked.AccessToken, m{"game_code": "chess"}), 200, "OK").Data); got != `{"user_data":{"lvl":3},"version":1}` {
 		t.Fatalf("data = %s", got)
 	}
 	if n := guests(); n != 0 {

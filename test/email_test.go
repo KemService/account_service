@@ -250,8 +250,8 @@ func TestEmailVerificationAndPasswordReset(t *testing.T) {
 	// Email đã được Google xác minh thì tài khoản mới có sẵn trạng thái xác minh.
 	expect(t, call(t, root, "PUT", adm+"/social-providers/google", "",
 		m{"enabled": true, "client_ids": []string{"google-web"}}), 200, "OK")
-	social := decode[socialResult](t, expect(t, call(t, c, "POST", api+"/auth/social/google", "",
-		m{"token": fake.token(key, "RS256", nil)}), 201, "OK"))
+	social := decode[socialResult](t, expect(t, call(t, c, "POST", api+"/auth/social", "",
+		m{"provider": "google", "token": fake.token(key, "RS256", nil)}), 201, "OK"))
 	if p := me(social.AccessToken); !p.EmailVerified || p.Email != "social@example.com" {
 		t.Fatalf("social profile = %+v", p)
 	}

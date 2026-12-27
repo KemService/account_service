@@ -130,7 +130,7 @@ func TestSocialLogin(t *testing.T) {
 
 	google := func(claims m) string { return fake.token(key, "RS256", claims) }
 	social := func(provider, token string) response {
-		return call(t, c, "POST", api+"/auth/social/"+provider, "", m{"token": token})
+		return call(t, c, "POST", api+"/auth/social", "", m{"provider": provider, "token": token})
 	}
 
 	// Chưa cấu hình là tắt.
@@ -231,7 +231,7 @@ func TestSocialLogin(t *testing.T) {
 		m{"username": "owner", "password": "password-1"}), 201, "OK"))
 	links := api + "/auth/identities"
 	link := func(access, provider, token, password string) response {
-		return call(t, c, "PUT", links+"/"+provider, access, m{"token": token, "current_password": password})
+		return call(t, c, "PUT", links, access, m{"provider": provider, "token": token, "current_password": password})
 	}
 	mine := google(m{"sub": "g-owner"})
 	expect(t, link(owner.AccessToken, "google", mine, "wrong-password"), 400, "VALIDATION_ERROR")
@@ -248,16 +248,16 @@ func TestSocialLogin(t *testing.T) {
 		t.Fatalf("identities = %+v", got)
 	}
 	expect(t, call(t, root, "GET", adm+"/players/"+owner.Player.ID+"/identities", "", nil), 200, "OK")
-	expect(t, call(t, c, "DELETE", links+"/google", owner.AccessToken, nil), 400, "VALIDATION_ERROR")
-	expect(t, call(t, c, "DELETE", links+"/google", owner.AccessToken, m{"current_password": "password-1"}), 200, "OK")
-	expect(t, call(t, c, "DELETE", links+"/google", owner.AccessToken, m{"current_password": "password-1"}), 404, "NOT_FOUND")
+	expect(t, call(t, c, "DELETE", links, owner.AccessToken, m{"provider": "google"}), 400, "VALIDATION_ERROR")
+	expect(t, call(t, c, "DELETE", links, owner.AccessToken, m{"provider": "google", "current_password": "password-1"}), 200, "OK")
+	expect(t, call(t, c, "DELETE", links, owner.AccessToken, m{"provider": "google", "current_password": "password-1"}), 404, "NOT_FOUND")
 
 	// Tài khoản chỉ có social: không gỡ được cách cuối cùng, đặt mật khẩu rồi mới gỡ được.
-	expect(t, call(t, c, "DELETE", links+"/google", first.AccessToken, nil), 409, "LAST_LOGIN_METHOD")
+	expect(t, call(t, c, "DELETE", links, first.AccessToken, m{"provider": "google"}), 409, "LAST_LOGIN_METHOD")
 	expect(t, call(t, c, "POST", api+"/auth/password", first.AccessToken, m{"new_password": "password-new"}), 200, "OK")
 	expect(t, call(t, c, "POST", api+"/auth/password", first.AccessToken, m{"new_password": "password-other"}), 400, "VALIDATION_ERROR")
 	expect(t, call(t, c, "POST", api+"/auth/login", "", m{"username": first.Player.Username, "password": "password-new"}), 200, "OK")
-	expect(t, call(t, c, "DELETE", links+"/google", first.AccessToken, m{"current_password": "password-new"}), 200, "OK")
+	expect(t, call(t, c, "DELETE", links, first.AccessToken, m{"provider": "google", "current_password": "password-new"}), 200, "OK")
 
 	// Người bị ban không đăng nhập được.
 	expect(t, call(t, root, "POST", adm+"/players/"+apple.Player.ID+"/bans", "", m{"reason": "fraud"}), 201, "OK")

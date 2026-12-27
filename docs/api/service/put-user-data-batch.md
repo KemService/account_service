@@ -2,7 +2,7 @@
 
 [Service API](README.md) · [All endpoints](endpoints.md) · [Error codes](errors.md)
 
-`PUT /internal/data/{game_code}`
+`PUT /internal/users/data/batch`
 
 Writes the data of up to 20 players in one game, for example at the end of a match. Each player is written on its own: **this is not a transaction**, so some elements can succeed while others fail.
 
@@ -14,7 +14,7 @@ A `SECRET_KEY` as `Authorization: Bearer <SECRET_KEY>`. The player's token is ne
 
 | Name | In | Type | Required | Description |
 |---|---|---|---|---|
-| `game_code` | path | string | yes | Game code declared on the Admin **Games** page. |
+| `game_code` | body | string | yes | Game code declared on the Admin **Games** page. |
 | `items` | body | array | yes | At least one element. Only the first 20 are written. The whole body is at most 40 MB. |
 | `items[].user_id` | body | string (UUID) | yes | Player ID. |
 | `items[].user_data` | body | object | yes | Whole JSON object, within the game's size limit. |
@@ -23,12 +23,13 @@ A `SECRET_KEY` as `Authorization: Bearer <SECRET_KEY>`. The player's token is ne
 ## Request
 
 ```http
-PUT /internal/data/chess HTTP/1.1
+PUT /internal/users/data/batch HTTP/1.1
 Host: <service-host>
 Authorization: Bearer <SECRET_KEY>
 Content-Type: application/json
 
 {
+  "game_code": "chess",
   "items": [
     {
       "user_id": "0c4f2a9e-7b3d-4e51-9a86-2f1d5c7b8a30",
@@ -102,7 +103,7 @@ These appear inside an element of `data`, while the request itself returns HTTP 
 | HTTP | `error_code` | When | What to do |
 |---|---|---|---|
 | 401 | `UNAUTHORIZED` | The key is missing, wrong, disabled or deleted. | Check the configured key. Do not retry with the same one. |
-| 400 | `INVALID_REQUEST` | Invalid JSON, body over 40 MB, or `items` missing or empty. | Fix the caller. |
+| 400 | `INVALID_REQUEST` | Invalid JSON, body over 40 MB, or `game_code` or `items` missing or empty. | Fix the caller. |
 | 404 | `NOT_FOUND` | No game has this code. | Check the configured game code. |
 | 403 | `GAME_DISABLED` | The game is switched off. | Stop serving the game; retry much later. |
 | 500 | `INTERNAL_ERROR` | Unexpected server error. | Retry later. Report the `X-Request-Id` response header to the operator. |
@@ -128,5 +129,5 @@ Content-Type: application/json; charset=utf-8
 
 ## Related
 
-- [Get data of several players](get-user-data-batch.md): `GET /internal/data/{game_code}`
-- [Save a player's data](put-user-data.md): `PUT /internal/users/{user_id}/data/{game_code}`
+- [Get data of several players](get-user-data-batch.md): `POST /internal/users/data/batch/read`
+- [Save a player's data](put-user-data.md): `PUT /internal/users/data`

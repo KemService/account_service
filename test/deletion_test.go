@@ -166,13 +166,13 @@ func TestAccountDeletion(t *testing.T) {
 		return fake.token(rsaKey, "RS256", m{"sub": sub, "iss": "https://appleid.apple.com", "aud": appleApp, "email": ""})
 	}
 	social := func(provider, token string) response {
-		return call(t, c, "POST", api+"/auth/social/"+provider, "", m{"token": token})
+		return call(t, c, "POST", api+"/auth/social", "", m{"provider": provider, "token": token})
 	}
 	password := m{"current_password": "password-1"}
 
 	// Mật khẩu: sai thì không đổi gì, đúng thì mọi phiên hết hiệu lực.
 	alice := register("alice")
-	expect(t, call(t, c, "PUT", api+"/me/data/chess", alice.AccessToken, m{"user_data": m{"lvl": 7}, "version": 0}), 200, "OK")
+	expect(t, call(t, c, "PUT", api+"/me/data", alice.AccessToken, m{"game_code": "chess", "user_data": m{"lvl": 7}, "version": 0}), 200, "OK")
 	expect(t, remove("", password), 401, "INVALID_TOKEN")
 	expect(t, remove(alice.AccessToken, m{"current_password": "wrong"}), 400, "VALIDATION_ERROR")
 	expect(t, call(t, c, "GET", api+"/me", alice.AccessToken, nil), 200, "OK")
@@ -226,7 +226,7 @@ func TestAccountDeletion(t *testing.T) {
 	expect(t, call(t, root, "DELETE", player("00000000-0000-0000-0000-000000000000"), "", nil), 404, "NOT_FOUND")
 	expect(t, call(t, root, "POST", player(alice.Player.ID)+"/restore", "", nil), 200, "OK")
 	alice = decode[tokens](t, expect(t, login("alice"), 200, "OK"))
-	if r := expect(t, call(t, c, "GET", api+"/me/data/chess", alice.AccessToken, nil), 200, "OK"); !strings.Contains(string(r.Data), `7`) {
+	if r := expect(t, call(t, c, "POST", api+"/me/data/read", alice.AccessToken, m{"game_code": "chess"}), 200, "OK"); !strings.Contains(string(r.Data), `7`) {
 		t.Fatalf("data = %s", r.Data)
 	}
 	expect(t, remove(alice.AccessToken, password), 200, "OK")
@@ -354,8 +354,8 @@ func TestAccountDeletion(t *testing.T) {
 	// Còn mật khẩu: chỉ gỡ Facebook, kể cả khi provider đang tắt.
 	link := func(access string) {
 		t.Helper()
-		expect(t, call(t, c, "PUT", api+"/auth/identities/facebook", access,
-			m{"token": "access-token", "current_password": "password-1"}), 200, "OK")
+		expect(t, call(t, c, "PUT", api+"/auth/identities", access,
+			m{"provider": "facebook", "token": "access-token", "current_password": "password-1"}), 200, "OK")
 	}
 	link(bob.AccessToken)
 	expect(t, save("facebook", m{"enabled": false, "client_ids": []string{fbAppID}}), 200, "OK")

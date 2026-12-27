@@ -2,7 +2,7 @@
 
 [Service API](README.md) · [All endpoints](endpoints.md) · [Error codes](errors.md)
 
-`POST /internal/status/{game_code}`
+`POST /internal/users/status/batch`
 
 Checks up to 20 authenticated players of one game in a single call, for example everyone in a room. See [check a player's status](check-player-status.md) for what is checked.
 
@@ -14,7 +14,7 @@ A `SECRET_KEY` as `Authorization: Bearer <SECRET_KEY>`.
 
 | Name | In | Type | Required | Description |
 |---|---|---|---|---|
-| `game_code` | path | string | yes | One game for all players. |
+| `game_code` | body | string | yes | One game for all players. |
 | `items` | body | object array | yes | At least one element. Only the first 20 are processed. The whole body is at most 64 KB. |
 | `items[i].user_id` | body | string (UUID) | yes | `user_id` returned by authenticate. |
 | `items[i].session_id` | body | string (UUID) | yes | `session_id` returned by authenticate. |
@@ -23,12 +23,12 @@ A `SECRET_KEY` as `Authorization: Bearer <SECRET_KEY>`.
 ## Request
 
 ```http
-POST /internal/status/chess HTTP/1.1
+POST /internal/users/status/batch HTTP/1.1
 Host: <service-host>
 Authorization: Bearer <SECRET_KEY>
 Content-Type: application/json
 
-{"items": [
+{"game_code": "chess", "items": [
   {"user_id": "0c4f2a9e-7b3d-4e51-9a86-2f1d5c7b8a30", "session_id": "8d1b6c40-2f97-4a3e-b0c5-6e9a1d4f7b22"},
   {"user_id": "5a7e1c93-4d28-4f60-8b1a-c3e9d0246f75", "session_id": "f2c84a17-9e05-4b6d-a3f8-70d1b5e6c249"}
 ]}
@@ -119,12 +119,12 @@ These appear inside an element of `data`, while the request itself returns HTTP 
 | HTTP | `error_code` | When | What to do |
 |---|---|---|---|
 | 401 | `UNAUTHORIZED` | The key is missing, wrong, disabled or deleted. | Check the configured key. Do not retry with the same one. |
-| 400 | `INVALID_REQUEST` | Invalid JSON, body over 64 KB, or no items. | Fix the caller. |
+| 400 | `INVALID_REQUEST` | Invalid JSON, body over 64 KB, no `game_code` or no items. | Fix the caller. |
 | 404 | `NOT_FOUND` | No game has this code. | Check the configured game code. |
 | 403 | `GAME_DISABLED` | The game is switched off. | Stop serving the game. |
 | 500 | `INTERNAL_ERROR` | Unexpected server error. | Retry later. Report the `X-Request-Id` response header to the operator. |
 
 ## Related
 
-- [Check a player's status](check-player-status.md): `GET /internal/users/{user_id}/status/{game_code}`
+- [Check a player's status](check-player-status.md): `POST /internal/users/status`
 - [Authenticate several players](authenticate-users-batch.md): `POST /internal/users/authenticate/batch`

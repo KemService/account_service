@@ -43,6 +43,25 @@ func ID(r *http.Request, name string) (string, error) {
 	return strings.ToLower(v), nil
 }
 
+// Required báo lỗi khi tham số bắt buộc bị bỏ trống.
+func Required(name, value string) error {
+	if value == "" {
+		return fault.New(fault.Invalid, fault.CodeInvalidRequest, name+" is required")
+	}
+	return nil
+}
+
+// ParseID đọc định danh UUID bắt buộc nhận từ query hoặc body.
+func ParseID(name, value string) (string, error) {
+	if err := Required(name, value); err != nil {
+		return "", err
+	}
+	if !IsUUID(value) {
+		return "", fault.Missing("resource")
+	}
+	return strings.ToLower(value), nil
+}
+
 // IsUUID cho biết v có đúng định dạng UUID.
 func IsUUID(v string) bool { return uuidPattern.MatchString(v) }
 

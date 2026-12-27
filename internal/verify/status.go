@@ -1,12 +1,13 @@
 package verify
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"net/http"
-	"strconv"
 	"strings"
 
+	"github.com/KemService/account_service/internal/game"
 	"github.com/KemService/account_service/internal/platform/fault"
 	"github.com/KemService/account_service/internal/platform/httpx"
 )
@@ -96,38 +97,47 @@ func (s *Service) statusBatch(r *http.Request, gameID string, raw []json.RawMess
 
 // registerStatus gắn route kiểm tra lại người chơi đã xác thực mà không cần access token.
 func (s *Service) registerStatus(mux *http.ServeMux, guard func(http.HandlerFunc) http.HandlerFunc) {
-	mux.HandleFunc("GET /internal/users/{user_id}/status/{game_code}", guard(func(w http.ResponseWriter, r *http.Request) {
-		item := statusItem{UserID: r.PathValue("user_id"), SessionID: r.URL.Query().Get("session_id")}
-		if item.SessionID == "" {
-			httpx.Error(w, r, fault.New(fault.Invalid, fault.CodeInvalidRequest, "session_id is required"))
+	mux.HandleFunc("POST /internal/users/status", guard(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			statusItem
+			GameCode string `json:"game_code"`
+			// Tùy chọn, mặc định false.
+			ReadUserData bool `json:"read_user_data"`
+		}
+		err := httpx.Decode(r, &req)
+		if err == nil {
+			err = cmp.Or(
+				httpx.Required("user_id", req.UserID),
+				httpx.Required("session_id", req.SessionID),
+				httpx.Required("game_code", req.GameCode),
+			)
+		}
+		if err != nil {
+			httpx.Error(w, r, err)
 			return
 		}
-		// Tùy chọn, mặc định false.
-		var readData bool
-		if raw := r.URL.Query().Get("read_user_data"); raw != "" {
-			var err error
-			if readData, err = strconv.ParseBool(raw); err != nil {
-				httpx.Error(w, r, fault.New(fault.Invalid, fault.CodeInvalidRequest, "read_user_data must be true or false"))
-				return
-			}
-		}
-		res, err := s.Status(r.Context(), item, r.PathValue("game_code"), readData)
+		res, err := s.Status(r.Context(), req.statusItem, req.GameCode, req.ReadUserData)
 		if err != nil {
 			httpx.Error(w, r, err)
 			return
 		}
 		httpx.OK(w, res)
 	}))
-	mux.HandleFunc("POST /internal/status/{game_code}", guard(func(w http.ResponseWriter, r *http.Request) {
-		g, err := s.Games.ActiveByCode(r.Context(), r.PathValue("game_code"))
+	mux.HandleFunc("POST /internal/users/status/batch", guard(func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
+			GameCode string `json:"game_code"`
 			// Từng phần tử giải mã riêng để một phần tử sai kiểu không làm hỏng cả request.
 			Items []json.RawMessage `json:"items"`
 			// Tùy chọn, áp dụng cho mọi phần tử.
 			ReadUserData bool `json:"read_user_data"`
 		}
+		err := httpx.Decode(r, &req)
 		if err == nil {
-			err = httpx.Decode(r, &req)
+			err = httpx.Required("game_code", req.GameCode)
+		}
+		var g game.Game
+		if err == nil {
+			g, err = s.Games.ActiveByCode(r.Context(), req.GameCode)
 		}
 		if err == nil && len(req.Items) == 0 {
 			err = fault.New(fault.Invalid, fault.CodeInvalidRequest, "items is required")

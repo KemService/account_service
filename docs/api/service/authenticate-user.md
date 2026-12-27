@@ -122,6 +122,6 @@ Content-Type: application/json; charset=utf-8
 
 ## Related
 
-- [Check a player's status](check-player-status.md): `GET /internal/users/{user_id}/status/{game_code}`
+- [Check a player's status](check-player-status.md): `POST /internal/users/status`
 - [Authenticate several players](authenticate-users-batch.md): `POST /internal/users/authenticate/batch`
-- [Get a player's data](get-user-data.md): `GET /internal/users/{user_id}/data/{game_code}`
+- [Get a player's data](get-user-data.md): `POST /internal/users/data/read`

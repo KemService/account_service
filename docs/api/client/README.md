@@ -61,7 +61,7 @@ flowchart TD
     B -- no --> D{How does the player sign in?}
     D -- "Create account" --> E[POST /auth/register]
     D -- "Username and password" --> F[POST /auth/login]
-    D -- "Google / Facebook / Apple" --> G[POST /auth/social/provider]
+    D -- "Google / Facebook / Apple" --> G[POST /auth/social]
     D -- "Play as guest" --> H[POST /auth/guest]
     E --> S[Store tokens]
     F --> S
@@ -103,7 +103,7 @@ Rules:
 sequenceDiagram
     participant G as Game
     participant S as Account Service
-    G->>S: GET /api/v1/me/data/{game_code}
+    G->>S: POST /api/v1/me/data/read
     S-->>G: user_data, version 3
     Note over G: player plays
     G->>S: PUT with user_data and version 3
