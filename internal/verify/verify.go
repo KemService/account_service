@@ -35,6 +35,7 @@ type Games interface {
 
 // Bans kiểm tra lệnh cấm.
 type Bans interface {
+	CheckAccount(ctx context.Context, playerID string) error
 	CheckGame(ctx context.Context, playerID, gameID string) error
 }
 
@@ -88,9 +89,15 @@ func (s *Service) player(ctx context.Context, accessToken string) (Result, error
 	return Result{UserID: playerID, SessionID: sessionID}, nil
 }
 
-// allow trả res nếu người chơi không bị cấm ở game.
+// allow trả res nếu người chơi không bị cấm; gameID rỗng chỉ xét ban toàn cục.
 func (s *Service) allow(ctx context.Context, res Result, gameID string) (Result, error) {
-	if err := s.Bans.CheckGame(ctx, res.UserID, gameID); err != nil {
+	var err error
+	if gameID == "" {
+		err = s.Bans.CheckAccount(ctx, res.UserID)
+	} else {
+		err = s.Bans.CheckGame(ctx, res.UserID, gameID)
+	}
+	if err != nil {
 		return Result{}, withoutData(err)
 	}
 	return res, nil
@@ -110,23 +117,41 @@ func (s *Service) withData(ctx context.Context, res Result, gameID string, read 
 }
 
 // Verify kiểm tra token, game và lệnh cấm theo đúng thứ tự đó.
+// gameCode rỗng thì bỏ qua game; khi đó readData phải là false.
 func (s *Service) Verify(ctx context.Context, accessToken, gameCode string, readData bool) (Result, error) {
 	res, err := s.player(ctx, accessToken)
 	if err != nil {
 		return Result{}, err
 	}
-	g, err := s.Games.ActiveByCode(ctx, gameCode)
+	gameID, err := s.gameID(ctx, gameCode)
 	if err != nil {
 		return Result{}, err
 	}
-	res, err = s.allow(ctx, res, g.ID)
+	res, err = s.allow(ctx, res, gameID)
 	if err != nil {
 		return Result{}, err
 	}
-	return s.withData(ctx, res, g.ID, readData)
+	return s.withData(ctx, res, gameID, readData)
 }
 
-// verifyBatch xác thực nhiều token cho một game, mỗi phần tử một kết quả.
+// gameID trả id của game đang bật; code rỗng trả "".
+func (s *Service) gameID(ctx context.Context, code string) (string, error) {
+	if code == "" {
+		return "", nil
+	}
+	g, err := s.Games.ActiveByCode(ctx, code)
+	return g.ID, err
+}
+
+// checkGameCode từ chối read_user_data khi thiếu game_code vì dữ liệu lưu theo từng game.
+func checkGameCode(code string, readData bool) error {
+	if readData && code == "" {
+		return fault.New(fault.Invalid, fault.CodeInvalidRequest, "game_code is required when read_user_data is true")
+	}
+	return nil
+}
+
+// verifyBatch xác thực nhiều token, mỗi phần tử một kết quả; gameID rỗng là không theo game.
 func (s *Service) verifyBatch(r *http.Request, gameID string, tokens []json.RawMessage, readData bool) []httpx.Envelope {
 	seen := make(map[string]bool, len(tokens))
 	return httpx.Batch(r, len(tokens), func(i int) (any, error) {
@@ -160,7 +185,8 @@ func (s *Service) Register(mux *http.ServeMux, guard func(http.HandlerFunc) http
 	mux.HandleFunc("POST "+Path, guard(func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
 			AccessToken string `json:"access_token"`
-			GameCode    string `json:"game_code"`
+			// Tùy chọn; không gửi thì chỉ xét ban toàn cục.
+			GameCode string `json:"game_code"`
 			// Tùy chọn, mặc định false.
 			ReadUserData bool `json:"read_user_data"`
 		}
@@ -168,11 +194,16 @@ func (s *Service) Register(mux *http.ServeMux, guard func(http.HandlerFunc) http
 			httpx.Error(w, r, err)
 			return
 		}
-		if req.AccessToken == "" || strings.TrimSpace(req.GameCode) == "" {
-			httpx.Error(w, r, fault.New(fault.Invalid, fault.CodeInvalidRequest, "access_token and game_code are required"))
+		if req.AccessToken == "" {
+			httpx.Error(w, r, fault.New(fault.Invalid, fault.CodeInvalidRequest, "access_token is required"))
 			return
 		}
-		res, err := s.Verify(r.Context(), req.AccessToken, strings.TrimSpace(req.GameCode), req.ReadUserData)
+		code := strings.TrimSpace(req.GameCode)
+		if err := checkGameCode(code, req.ReadUserData); err != nil {
+			httpx.Error(w, r, err)
+			return
+		}
+		res, err := s.Verify(r.Context(), req.AccessToken, code, req.ReadUserData)
 		if err != nil {
 			httpx.Error(w, r, err)
 			return
@@ -183,7 +214,8 @@ func (s *Service) Register(mux *http.ServeMux, guard func(http.HandlerFunc) http
 		var req struct {
 			// Từng phần tử giải mã riêng để một phần tử sai kiểu không làm hỏng cả request.
 			AccessTokens []json.RawMessage `json:"access_tokens"`
-			GameCode     string            `json:"game_code"`
+			// Tùy chọn, như ở API xác thực một người.
+			GameCode string `json:"game_code"`
 			// Tùy chọn, áp dụng cho mọi token.
 			ReadUserData bool `json:"read_user_data"`
 		}
@@ -192,15 +224,19 @@ func (s *Service) Register(mux *http.ServeMux, guard func(http.HandlerFunc) http
 			return
 		}
 		code := strings.TrimSpace(req.GameCode)
-		if len(req.AccessTokens) == 0 || code == "" {
-			httpx.Error(w, r, fault.New(fault.Invalid, fault.CodeInvalidRequest, "access_tokens and game_code are required"))
+		if len(req.AccessTokens) == 0 {
+			httpx.Error(w, r, fault.New(fault.Invalid, fault.CodeInvalidRequest, "access_tokens is required"))
 			return
 		}
-		g, err := s.Games.ActiveByCode(r.Context(), code)
+		if err := checkGameCode(code, req.ReadUserData); err != nil {
+			httpx.Error(w, r, err)
+			return
+		}
+		gameID, err := s.gameID(r.Context(), code)
 		if err != nil {
 			httpx.Error(w, r, err)
 			return
 		}
-		httpx.OK(w, s.verifyBatch(r, g.ID, req.AccessTokens, req.ReadUserData))
+		httpx.OK(w, s.verifyBatch(r, gameID, req.AccessTokens, req.ReadUserData))
 	}))
 }

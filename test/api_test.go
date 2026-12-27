@@ -220,7 +220,6 @@ func TestPlayerSessionsAndContract(t *testing.T) {
 		return call(t, c, "POST", auth, secret, m{"access_token": token, "game_code": code})
 	}
 	expect(t, call(t, c, "POST", auth, "wrong", m{"access_token": access, "game_code": "chess"}), 401, "UNAUTHORIZED")
-	expect(t, verify(access, ""), 400, "INVALID_REQUEST")
 	expect(t, verify("nope", "chess"), 403, "INVALID_TOKEN")
 	if r := expect(t, verify(access, "unknown"), 404, "NOT_FOUND"); string(r.Data) != "null" {
 		t.Fatalf("data = %s", r.Data)
@@ -253,6 +252,14 @@ func TestPlayerSessionsAndContract(t *testing.T) {
 		t.Fatal(err)
 	}
 	withData(`{"mmr":1500}`, 1)
+	// game_code tùy chọn: không gửi, rỗng hoặc khoảng trắng đều được; read_user_data thì cần game.
+	noGame := func() response { return call(t, c, "POST", auth, secret, m{"access_token": access}) }
+	for _, r := range []response{noGame(), verify(access, ""), verify(access, "  ")} {
+		if got := expect(t, r, 200, "OK"); string(got.Data) != onlyID {
+			t.Fatalf("data = %s", got.Data)
+		}
+	}
+	expect(t, call(t, c, "POST", auth, secret, m{"access_token": access, "read_user_data": true}), 400, "INVALID_REQUEST")
 	// Admin chỉ được xem người chơi: không route nào cho sửa, kể cả root.
 	target := adm + "/players/" + first.Player.ID
 	for _, c := range []struct{ method, path string }{
@@ -276,6 +283,8 @@ func TestPlayerSessionsAndContract(t *testing.T) {
 		t.Fatalf("banned = %s %s", *banned.ErrorMessage, banned.Data)
 	}
 	expect(t, call(t, c, "GET", api+"/me", access, nil), 200, "OK")
+	// Không gửi game_code thì ban theo game không được xét.
+	expect(t, noGame(), 200, "OK")
 	expect(t, call(t, root, "POST", adm+"/bans/"+gameBan.ID+"/lift", "", nil), 200, "OK")
 	expect(t, verify(access, "chess"), 200, "OK")
 
@@ -287,6 +296,7 @@ func TestPlayerSessionsAndContract(t *testing.T) {
 	}
 	expect(t, call(t, c, "GET", api+"/me", access, nil), 403, "USER_BANNED")
 	expect(t, verify(access, "chess"), 403, "USER_BANNED")
+	expect(t, noGame(), 403, "USER_BANNED")
 	expect(t, call(t, c, "POST", api+"/auth/logout", access, nil), 200, "OK")
 
 	// Khóa tạm sau nhiều lần sai.

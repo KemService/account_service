@@ -8,8 +8,8 @@ Base URL: `<SERVICE_URL>` ([what it is](README.md#before-you-start)). "Key" mean
 
 | Method | Path | Auth | Description | Details |
 |---|---|---|---|---|
-| `POST` | `/internal/users/authenticate` | Key | Verify one player token, optionally with their data | [authenticate-user](authenticate-user.md) |
-| `POST` | `/internal/users/authenticate/batch` | Key | Verify up to 20 player tokens, optionally with their data | [authenticate-users-batch](authenticate-users-batch.md) |
+| `POST` | `/internal/users/authenticate` | Key | Verify one player token; game and data are optional | [authenticate-user](authenticate-user.md) |
+| `POST` | `/internal/users/authenticate/batch` | Key | Verify up to 20 player tokens; game and data are optional | [authenticate-users-batch](authenticate-users-batch.md) |
 | `GET` | `/internal/users/{user_id}/status/{game_code}` | Key | Check one authenticated player, optionally with their data | [check-player-status](check-player-status.md) |
 | `POST` | `/internal/status/{game_code}` | Key | Check up to 20 authenticated players, optionally with their data | [check-players-status-batch](check-players-status-batch.md) |
 

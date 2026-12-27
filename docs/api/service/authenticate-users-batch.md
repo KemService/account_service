@@ -4,7 +4,7 @@
 
 `POST /internal/users/authenticate/batch`
 
-Checks up to 20 player tokens for one game in a single call, for example when a lobby fills.
+Checks up to 20 player tokens in a single call, for example when a lobby fills.
 
 ## Authentication
 
@@ -14,9 +14,17 @@ A `SECRET_KEY` as `Authorization: Bearer <SECRET_KEY>`. The player's token is ne
 
 | Name | In | Type | Required | Description |
 |---|---|---|---|---|
-| `game_code` | body | string | yes | One game for all tokens. |
+| `game_code` | body | string | no | One game for all tokens. See [without a game code](#without-a-game-code). |
 | `access_tokens` | body | string array | yes | At least one token. Only the first 20 are processed. The whole body is at most 64 KB. |
-| `read_user_data` | body | boolean | no | `true` also returns the data of every player in this game. Default `false`. |
+| `read_user_data` | body | boolean | no | `true` also returns the data of every player in this game. Needs `game_code`. Default `false`. |
+
+### Without a game code
+
+If `game_code` is missing or empty, only the tokens and global bans are checked:
+
+- A player banned from a single game is **not** rejected.
+- `NOT_FOUND` and `GAME_DISABLED` are never returned.
+- `read_user_data: true` refuses the whole request with `INVALID_REQUEST`, because data is stored per game.
 
 ## Request
 
@@ -95,7 +103,7 @@ These appear inside an element of `data`, while the request itself returns HTTP 
 | `error_code` | When | What to do |
 |---|---|---|
 | `INVALID_TOKEN` | The token is wrong, empty, expired or revoked. | Reject this player. |
-| `USER_BANNED` | Banned globally or from this game. `error_message` holds the reason; `data` is `null`. | Reject this player. |
+| `USER_BANNED` | Banned globally, or from the game in `game_code`. `error_message` holds the reason; `data` is `null`. | Reject this player. |
 | `VALIDATION_ERROR` | The token appears earlier in the list. Only the first copy is processed. `data` is `{"field": "access_token"}`. | Use the first result. |
 | `INVALID_REQUEST` | The element is not a string. | Fix the caller. |
 | `BATCH_LIMIT_EXCEEDED` | Element 21 or later. It was not processed. | Send it again in a later request. |
@@ -106,7 +114,7 @@ These appear inside an element of `data`, while the request itself returns HTTP 
 | HTTP | `error_code` | When | What to do |
 |---|---|---|---|
 | 401 | `UNAUTHORIZED` | The key is missing, wrong, disabled or deleted. | Check the configured key. Do not retry with the same one. |
-| 400 | `INVALID_REQUEST` | Invalid JSON, body over 64 KB, `game_code` missing, or no tokens. | Fix the caller. |
+| 400 | `INVALID_REQUEST` | Invalid JSON, body over 64 KB, no tokens, or `read_user_data` is `true` without `game_code`. | Fix the caller. |
 | 404 | `NOT_FOUND` | No game has this code. | Check the configured game code. |
 | 403 | `GAME_DISABLED` | The game is switched off. | Stop serving the game; retry much later. |
 | 500 | `INTERNAL_ERROR` | Unexpected server error. | Retry later. Report the `X-Request-Id` response header to the operator. |
@@ -120,7 +128,7 @@ Content-Type: application/json; charset=utf-8
 {
   "success": false,
   "error_code": "INVALID_REQUEST",
-  "error_message": "access_tokens and game_code are required",
+  "error_message": "access_tokens is required",
   "data": null
 }
 ```

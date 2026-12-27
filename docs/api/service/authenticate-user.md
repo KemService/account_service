@@ -4,7 +4,7 @@
 
 `POST /internal/users/authenticate`
 
-Checks a player's access token for one game and returns the player ID and the session ID, plus the player's data for that game if you ask for it. Call it when a player connects to your service, with the token the game client sent you.
+Checks a player's access token and returns the player ID and the session ID. If you send a game code, it also checks that game and can return the player's data for it. Call it when a player connects to your service, with the token the game client sent you.
 
 ## Authentication
 
@@ -15,8 +15,18 @@ A `SECRET_KEY` as `Authorization: Bearer <SECRET_KEY>`. The player's token is ne
 | Name | In | Type | Required | Description |
 |---|---|---|---|---|
 | `access_token` | body | string | yes | The player's access token. |
-| `game_code` | body | string | yes | Game code declared on the Admin **Games** page. |
-| `read_user_data` | body | boolean | no | `true` also returns the data of this player in this game. Default `false`. |
+| `game_code` | body | string | no | Game code declared on the Admin **Games** page. See [without a game code](#without-a-game-code). |
+| `read_user_data` | body | boolean | no | `true` also returns the data of this player in this game. Needs `game_code`. Default `false`. |
+
+### Without a game code
+
+If `game_code` is missing or empty, only the token and global bans are checked:
+
+- A player banned from a single game is **not** rejected.
+- `NOT_FOUND` and `GAME_DISABLED` are never returned.
+- `read_user_data: true` is refused with `INVALID_REQUEST`, because data is stored per game.
+
+To check a game later, [check the player's status](check-player-status.md).
 
 ## Request
 
@@ -81,11 +91,11 @@ Content-Type: application/json; charset=utf-8
 | HTTP | `error_code` | When | What to do |
 |---|---|---|---|
 | 401 | `UNAUTHORIZED` | The key is missing, wrong, disabled or deleted. | Check the configured key. Do not retry with the same one. |
-| 400 | `INVALID_REQUEST` | The body is not valid JSON, or `access_token` or `game_code` is missing. | Fix the caller. |
+| 400 | `INVALID_REQUEST` | The body is not valid JSON, `access_token` is missing, or `read_user_data` is `true` without `game_code`. | Fix the caller. |
 | 403 | `INVALID_TOKEN` | The player's token is wrong, expired or revoked. | Reject the player; the client refreshes and reconnects. |
 | 404 | `NOT_FOUND` | No game has this code. | Check the configured game code. |
 | 403 | `GAME_DISABLED` | The game is switched off. | Reject the player. |
-| 403 | `USER_BANNED` | Banned globally or from this game. `error_message` holds the reason. | Reject the player and show the message. |
+| 403 | `USER_BANNED` | Banned globally, or from the game in `game_code`. `error_message` holds the reason. | Reject the player and show the message. |
 | 500 | `INTERNAL_ERROR` | Unexpected server error. | Retry later. Report the `X-Request-Id` response header to the operator. |
 
 Example:
@@ -104,7 +114,7 @@ Content-Type: application/json; charset=utf-8
 
 ## Notes
 
-- Checks run in this order, and the first failure is returned: key, body, token, game, ban.
+- Checks run in this order, and the first failure is returned: key, body, token, game, ban. The game check is skipped without `game_code`.
 - On every error `data` is `null`.
 - A bad player token gives **403**; 401 always means your own key is wrong.
 - To read the data again later, without the player's token, use [get a player's data](get-user-data.md).

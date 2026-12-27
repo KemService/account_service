@@ -201,6 +201,14 @@ func TestBatchAuthenticate(t *testing.T) {
 		t.Fatalf("data = %s", plain.Data)
 	}
 
+	// Không gửi game_code: chỉ xét ban toàn cục; read_user_data thì cần game.
+	noGame := func(body m) response {
+		t.Helper()
+		return call(t, c, "POST", e.internal.URL+path, secret, body)
+	}
+	results(noGame(m{"access_tokens": []any{banned.AccessToken, "nope"}}), banned.Player.ID, "INVALID_TOKEN")
+	expect(t, noGame(m{"access_tokens": []any{one.AccessToken}, "read_user_data": true}), 400, "INVALID_REQUEST")
+
 	// Quá 20: phần dư không được xác thực và gửi lại được.
 	list := make([]any, 0, 22)
 	want := make([]string, 0, 22)
@@ -214,7 +222,7 @@ func TestBatchAuthenticate(t *testing.T) {
 
 	// Lỗi cả request.
 	expect(t, auth("chess"), 400, "INVALID_REQUEST")
-	expect(t, auth("", one.AccessToken), 400, "INVALID_REQUEST")
+	results(auth("", one.AccessToken), one.Player.ID)
 	expect(t, auth("unknown", one.AccessToken), 404, "NOT_FOUND")
 	expect(t, call(t, c, "POST", e.internal.URL+path, "wrong", m{}), 401, "UNAUTHORIZED")
 	expect(t, call(t, c, "POST", e.public.URL+path, secret, m{}), 404, "NOT_FOUND")
