@@ -30,7 +30,7 @@ Một tiến trình Go, ba HTTP server, một database PostgreSQL. Trang Admin l
 | `mailer` | Cấu hình SMTP, gửi mail |
 | `game` | Danh mục game |
 | `ban` | Lệnh cấm |
-| `verify` | `/internal/users/authenticate` |
+| `verify` | `/internal/users/authenticate`, `/internal/users/authenticate/batch` |
 | `admin` | Tài khoản admin, phiên, quyền |
 | `servicekey` | SECRET_KEY |
 | `settings` | Cấu hình đổi lúc đang chạy |

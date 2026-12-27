@@ -38,6 +38,7 @@ const userApi: Endpoint[] = [
 
 const serviceApi: Endpoint[] = [
   ['POST', '/internal/users/authenticate', 'Bearer SECRET_KEY', 'Verify a player token'],
+  ['POST', '/internal/users/authenticate/batch', 'Bearer SECRET_KEY', 'Verify up to 20 player tokens'],
   ['GET', '/internal/users/{user_id}/data/{game_code}', 'Bearer SECRET_KEY', 'Get game data of a player'],
   ['PUT', '/internal/users/{user_id}/data/{game_code}', 'Bearer SECRET_KEY', 'Replace game data of a player'],
   ['GET', '/internal/data/{game_code}?user_ids=', 'Bearer SECRET_KEY', 'Get game data of up to 20 players'],

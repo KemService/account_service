@@ -3,6 +3,7 @@ package verify
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
@@ -51,25 +52,63 @@ func withoutData(err error) error {
 	return err
 }
 
-// Verify kiểm tra token, game và lệnh cấm theo đúng thứ tự đó.
-func (s *Service) Verify(ctx context.Context, accessToken, gameCode string) (Result, error) {
+// player trả người chơi của access token.
+func (s *Service) player(ctx context.Context, accessToken string) (string, error) {
 	_, playerID, err := s.Sessions.Authenticate(ctx, accessToken)
 	if err != nil {
 		var f *fault.Error
 		if errors.As(err, &f) && f.Kind == fault.Unauthorized {
 			// Hợp đồng yêu cầu 403 cho token người chơi; 401 dành cho token dịch vụ.
-			return Result{}, fault.New(fault.Forbidden, fault.CodeInvalidToken, "Your session is invalid or expired. Please sign in again.")
+			return "", fault.New(fault.Forbidden, fault.CodeInvalidToken, "Your session is invalid or expired. Please sign in again.")
 		}
+		return "", err
+	}
+	return playerID, nil
+}
+
+// allow trả kết quả xác thực nếu người chơi không bị cấm ở game.
+func (s *Service) allow(ctx context.Context, playerID, gameID string) (Result, error) {
+	if err := s.Bans.CheckGame(ctx, playerID, gameID); err != nil {
+		return Result{}, withoutData(err)
+	}
+	return Result{UserID: playerID}, nil
+}
+
+// Verify kiểm tra token, game và lệnh cấm theo đúng thứ tự đó.
+func (s *Service) Verify(ctx context.Context, accessToken, gameCode string) (Result, error) {
+	playerID, err := s.player(ctx, accessToken)
+	if err != nil {
 		return Result{}, err
 	}
 	g, err := s.Games.ActiveByCode(ctx, gameCode)
 	if err != nil {
 		return Result{}, err
 	}
-	if err := s.Bans.CheckGame(ctx, playerID, g.ID); err != nil {
-		return Result{}, withoutData(err)
-	}
-	return Result{UserID: playerID}, nil
+	return s.allow(ctx, playerID, g.ID)
+}
+
+// verifyBatch xác thực nhiều token cho một game, mỗi phần tử một kết quả.
+func (s *Service) verifyBatch(r *http.Request, gameID string, tokens []json.RawMessage) []httpx.Envelope {
+	seen := make(map[string]bool, len(tokens))
+	return httpx.Batch(r, len(tokens), func(i int) (any, error) {
+		var token *string
+		if json.Unmarshal(tokens[i], &token) != nil || token == nil {
+			return nil, fault.New(fault.Invalid, fault.CodeInvalidRequest, "item must be an access token string")
+		}
+		if seen[*token] {
+			return nil, fault.Validation("access_token", "access_token is repeated in this request")
+		}
+		seen[*token] = true
+		playerID, err := s.player(r.Context(), *token)
+		if err != nil {
+			return nil, err
+		}
+		res, err := s.allow(r.Context(), playerID, gameID)
+		if err != nil {
+			return nil, err
+		}
+		return res, nil
+	})
 }
 
 // Register gắn route nội bộ; guard yêu cầu SECRET_KEY.
@@ -93,5 +132,27 @@ func (s *Service) Register(mux *http.ServeMux, guard func(http.HandlerFunc) http
 			return
 		}
 		httpx.OK(w, res)
+	}))
+	mux.HandleFunc("POST "+Path+"/batch", guard(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			// Từng phần tử giải mã riêng để một phần tử sai kiểu không làm hỏng cả request.
+			AccessTokens []json.RawMessage `json:"access_tokens"`
+			GameCode     string            `json:"game_code"`
+		}
+		if err := httpx.Decode(r, &req); err != nil {
+			httpx.Error(w, r, err)
+			return
+		}
+		code := strings.TrimSpace(req.GameCode)
+		if len(req.AccessTokens) == 0 || code == "" {
+			httpx.Error(w, r, fault.New(fault.Invalid, fault.CodeInvalidRequest, "access_tokens and game_code are required"))
+			return
+		}
+		g, err := s.Games.ActiveByCode(r.Context(), code)
+		if err != nil {
+			httpx.Error(w, r, err)
+			return
+		}
+		httpx.OK(w, s.verifyBatch(r, g.ID, req.AccessTokens))
 	}))
 }

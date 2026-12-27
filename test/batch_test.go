@@ -14,6 +14,26 @@ type batchResult struct {
 	Data      json.RawMessage `json:"data"`
 }
 
+// batchItems giải mã kết quả API nhiều và kiểm tra mỗi phần tử theo đúng khung phản hồi.
+func batchItems(t *testing.T, r response) []batchResult {
+	t.Helper()
+	items := decode[[]struct {
+		batchResult
+		Success      *bool   `json:"success"`
+		ErrorMessage *string `json:"error_message"`
+	}](t, expect(t, r, 200, "OK"))
+	out := make([]batchResult, len(items))
+	for i, item := range items {
+		ok := item.ErrorCode == ""
+		if item.Success == nil || item.ErrorMessage == nil || len(item.Data) == 0 ||
+			*item.Success != ok || (*item.ErrorMessage == "") != ok {
+			t.Fatalf("item %d has wrong envelope: %s", i, r.Data)
+		}
+		out[i] = item.batchResult
+	}
+	return out
+}
+
 func TestBatchUserData(t *testing.T) {
 	e := setup(t)
 	c := http.DefaultClient
@@ -37,7 +57,7 @@ func TestBatchUserData(t *testing.T) {
 	// results kiểm tra từng phần tử theo thứ tự: user_id, error_code và data.
 	results := func(r response, want ...batchResult) {
 		t.Helper()
-		got := decode[[]batchResult](t, expect(t, r, 200, "OK"))
+		got := batchItems(t, r)
 		if len(got) != len(want) {
 			t.Fatalf("data = %s", r.Data)
 		}
@@ -92,7 +112,7 @@ func TestBatchUserData(t *testing.T) {
 		ok(a, `{"mmr":1}`, 1), fail(missing, "NOT_FOUND"), fail(gone.Player.ID, "ACCOUNT_ARCHIVED"),
 		fail(a, "VALIDATION_ERROR"), ok(b, `{"mmr":3}`, 2))
 
-	// Quá 20: chỉ phần dư bị từ chối, và phần dư không được ghi.
+	// Quá 20: chỉ phần dư bị từ chối, phần dư không được ghi và gửi lại được.
 	ids := make([]string, 0, 22)
 	items := make([]any, 0, 22)
 	want := make([]batchResult, 0, 22)
@@ -101,11 +121,12 @@ func TestBatchUserData(t *testing.T) {
 		ids, items, want = append(ids, id), append(items, entry(id, m{}, 0)), append(want, fail(id, "NOT_FOUND"))
 	}
 	for _, id := range []string{a, b} {
-		ids, items, want = append(ids, id), append(items, entry(id, m{"mmr": 100}, 1)), append(want, fail(id, "VALIDATION_ERROR"))
+		ids, items, want = append(ids, id), append(items, entry(id, m{"mmr": 100}, 1)), append(want, fail(id, "BATCH_LIMIT_EXCEEDED"))
 	}
 	results(put(items...), want...)
 	results(get(ids...), want...)
 	results(get(a), ok(a, `{"mmr":1}`, 1))
+	results(put(items[20:]...), ok(a, `{"mmr":100}`, 2), fail(b, "DATA_CONFLICT"))
 
 	// Lỗi cả request.
 	expect(t, get(), 400, "INVALID_REQUEST")
@@ -116,4 +137,72 @@ func TestBatchUserData(t *testing.T) {
 		expect(t, call(t, c, method, target+"?user_ids="+a, one.AccessToken, m{}), 401, "UNAUTHORIZED")
 		expect(t, call(t, c, method, e.public.URL+path, secret, m{}), 404, "NOT_FOUND")
 	}
+}
+
+func TestBatchAuthenticate(t *testing.T) {
+	e := setup(t)
+	c := http.DefaultClient
+	root := browser(t)
+	api := e.public.URL + "/api/v1"
+	adm := e.admin.URL + "/api/admin"
+	expect(t, call(t, root, "POST", adm+"/auth/login", "", m{"username": "root", "password": "root-password"}), 200, "OK")
+	register := func(name string) tokens {
+		t.Helper()
+		return decode[tokens](t, expect(t, call(t, c, "POST", api+"/auth/register", "", m{"username": name, "password": "password-1"}), 201, "OK"))
+	}
+	one, two, banned := register("player_one"), register("player_two"), register("player_banned")
+	game := decode[item](t, expect(t, call(t, root, "POST", adm+"/games", "", m{"code": "chess", "name": "Chess"}), 201, "OK"))
+	expect(t, call(t, root, "POST", adm+"/players/"+banned.Player.ID+"/bans", "",
+		m{"game_id": game.ID, "reason": "cheating", "duration_hours": 24}), 201, "OK")
+	secret := createKey(t, root, adm, "matchmaking").SecretKey
+
+	path := "/internal/users/authenticate/batch"
+	auth := func(code string, tokens ...any) response {
+		t.Helper()
+		return call(t, c, "POST", e.internal.URL+path, secret, m{"game_code": code, "access_tokens": tokens})
+	}
+	// results kiểm tra từng phần tử theo thứ tự: user_id khi thành công, error_code khi lỗi.
+	results := func(r response, want ...string) {
+		t.Helper()
+		got := batchItems(t, r)
+		if len(got) != len(want) {
+			t.Fatalf("data = %s", r.Data)
+		}
+		for i, w := range want {
+			value, data := got[i].ErrorCode, "null"
+			switch value {
+			case "":
+				value, data = w, fmt.Sprintf(`{"user_id":"%s"}`, w)
+			case "VALIDATION_ERROR":
+				data = `{"field":"access_token"}`
+			}
+			if value != w || string(got[i].Data) != data {
+				t.Fatalf("item %d = %s %s, want %s", i, got[i].ErrorCode, got[i].Data, w)
+			}
+		}
+	}
+
+	results(auth("chess", two.AccessToken, "nope", banned.AccessToken, 5, nil, "", one.AccessToken, two.AccessToken),
+		two.Player.ID, "INVALID_TOKEN", "USER_BANNED", "INVALID_REQUEST", "INVALID_REQUEST", "INVALID_TOKEN",
+		one.Player.ID, "VALIDATION_ERROR")
+
+	// Quá 20: phần dư không được xác thực và gửi lại được.
+	list := make([]any, 0, 22)
+	want := make([]string, 0, 22)
+	for i := range 20 {
+		list, want = append(list, fmt.Sprintf("wrong-%d", i)), append(want, "INVALID_TOKEN")
+	}
+	list = append(list, one.AccessToken, two.AccessToken)
+	want = append(want, "BATCH_LIMIT_EXCEEDED", "BATCH_LIMIT_EXCEEDED")
+	results(auth("chess", list...), want...)
+	results(auth("chess", list[20:]...), one.Player.ID, two.Player.ID)
+
+	// Lỗi cả request.
+	expect(t, auth("chess"), 400, "INVALID_REQUEST")
+	expect(t, auth("", one.AccessToken), 400, "INVALID_REQUEST")
+	expect(t, auth("unknown", one.AccessToken), 404, "NOT_FOUND")
+	expect(t, call(t, c, "POST", e.internal.URL+path, "wrong", m{}), 401, "UNAUTHORIZED")
+	expect(t, call(t, c, "POST", e.public.URL+path, secret, m{}), 404, "NOT_FOUND")
+	expect(t, call(t, root, "PATCH", adm+"/games/"+game.ID, "", m{"active": false}), 200, "OK")
+	expect(t, auth("chess", one.AccessToken), 403, "GAME_DISABLED")
 }

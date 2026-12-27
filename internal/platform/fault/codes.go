@@ -30,4 +30,5 @@ const (
 	CodeLastLoginMethod         = "LAST_LOGIN_METHOD"
 	CodeInvalidCode             = "INVALID_CODE"
 	CodeDataConflict            = "DATA_CONFLICT"
+	CodeBatchLimit              = "BATCH_LIMIT_EXCEEDED"
 )

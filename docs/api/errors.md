@@ -28,7 +28,7 @@
 
 ## API nội bộ
 
-`UNAUTHORIZED` (401) là SECRET_KEY sai; xem [API cho dịch vụ](../integration/service-api.md#lỗi).
+`UNAUTHORIZED` (401) là SECRET_KEY sai; xem [API cho dịch vụ](../integration/service-api.md#lỗi). `BATCH_LIMIT_EXCEEDED` chỉ có ở từng phần tử của [API nhiều phần tử](../integration/service-api.md#api-nhiều-phần-tử): gửi lại phần tử đó ở lần sau.
 
 ## API Admin
 

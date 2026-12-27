@@ -29,6 +29,10 @@ Kiểm tra theo thứ tự; khi lỗi `data` là `null`:
 | Game đang tắt | 403 `GAME_DISABLED` |
 | Bị ban toàn cục hoặc ở game này | 403 `USER_BANNED`, `error_message` kèm lý do |
 
+## Xác thực nhiều người chơi
+
+Xác thực cả nhóm (tối đa 20) trong một lần gọi: [`POST /internal/users/authenticate/batch`](service-api.md#xác-thực-nhiều-người-chơi). API một người chơi ở trên không đổi.
+
 ## Đọc và ghi user_data
 
 Matchmaking và dịch vụ khác đọc, ghi `user_data` bằng cùng SECRET_KEY: xem [một người chơi](service-api.md#đọc-và-ghi-user_data) hoặc [nhiều người chơi](service-api.md#đọc-và-ghi-nhiều-người-chơi).
