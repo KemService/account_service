@@ -1,40 +1,40 @@
-# Môi trường và test
+# Setup and testing
 
-Phiên bản công cụ: [Phụ thuộc](dependencies.md). Chạy dịch vụ: [Cài đặt](../operations/install.md).
+Tool versions: [Dependencies](dependencies.md). Running the service: [Installation](../operations/install.md).
 
-## Kiểm tra mã
+## Code checks
 
 ```powershell
 go vet ./...
 ```
 
-## Test
+## Tests
 
-Test cần một PostgreSQL trống; mỗi test tạo schema riêng rồi xóa. Không đặt `TEST_DATABASE_URL` thì các test dùng database bị bỏ qua, nên `go test` vẫn báo đạt.
+Tests need an empty PostgreSQL database; each test creates its own schema and drops it. Without `TEST_DATABASE_URL`, tests that use the database are skipped, so `go test` still reports success.
 
 ```powershell
-$env:TEST_DATABASE_URL='postgres://user:password@127.0.0.1:5432/dbname?sslmode=disable'; go test ./...
+$env:TEST_DATABASE_URL='postgres://<db-user>:<db-password>@<db-host>:<db-port>/<db-name>?sslmode=disable'; go test ./...
 ```
 
-Compose không mở cổng PostgreSQL ra máy chủ, nên chạy một container riêng cho test:
+Compose does not publish the PostgreSQL port to the host, so run a separate container for tests:
 
 ```powershell
-docker run --rm -d --name account-test-db -e POSTGRES_PASSWORD=test -p 127.0.0.1:55432:5432 postgres:16.16-alpine
+docker run --rm -d --name account-test-db -e POSTGRES_PASSWORD=test -p <private-address>:<db-port>:5432 postgres:16.16-alpine
 ```
 
 ```powershell
-$env:TEST_DATABASE_URL='postgres://postgres:test@127.0.0.1:55432/postgres?sslmode=disable'; go test ./...
+$env:TEST_DATABASE_URL='postgres://postgres:test@<db-host>:<db-port>/postgres?sslmode=disable'; go test ./...
 ```
 
 ```powershell
 docker stop account-test-db
 ```
 
-Gọi ra Google, Facebook, Apple được giả lập qua `config.Config.OutboundHTTP`.
+Calls to Google, Facebook and Apple are faked through `config.Config.OutboundHTTP`.
 
-## Trang Admin
+## Admin site
 
-Chạy dịch vụ (cổng `8091`), rồi dev server; `/api` được proxy sang `127.0.0.1:8091`, đổi bằng `ADMIN_API_PROXY_TARGET`.
+Run the service, then the dev server. `/api` is proxied to the Admin port on this machine; set `ADMIN_API_PROXY_TARGET` to `<ADMIN_URL>` if yours differs.
 
 ```powershell
 npm --prefix web/admin ci
@@ -44,7 +44,7 @@ npm --prefix web/admin ci
 npm --prefix web/admin run dev
 ```
 
-Kiểm tra kiểu và build:
+Type check and build:
 
 ```powershell
 npm --prefix web/admin run build

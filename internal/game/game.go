@@ -24,7 +24,7 @@ const (
 	maxUserDataKB     = 1024
 )
 
-// Game là một game dùng dịch vụ tài khoản. Code là game_code mà Matchmaking gửi.
+// Game là một game dùng dịch vụ tài khoản. Code là game_code mà client và dịch vụ gửi.
 type Game struct {
 	ID            string    `json:"id"`
 	Code          string    `json:"code"`

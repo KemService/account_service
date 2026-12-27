@@ -1,39 +1,39 @@
-# Thêm tính năng
+# Adding features
 
-## Thêm route
+## Adding a route
 
-1. Viết nghiệp vụ trong service của module, trả `*fault.Error` cho lỗi của người dùng.
-2. Gắn route trong hàm `Register…` của module (mẫu `"GET /api/v1/..."`). SQL luôn dùng tham số; lấy id người dùng từ `httpx.ActorFrom`, không từ request.
-3. Bọc đúng lớp bảo vệ:
+1. Write the business logic in the module's service; return `*fault.Error` for user errors.
+2. Register the route in the module's `Register…` function (pattern `"GET /api/v1/..."`). SQL always uses parameters; take the user ID from `httpx.ActorFrom`, never from the request.
+3. Wrap it in the right guard:
 
-| Đối tượng | Lớp bảo vệ |
+| Audience | Guard |
 |---|---|
-| Người chơi | `auth.Service.Guard` (token hợp lệ, không bị ban). `session` khi người bị ban vẫn được gọi |
+| Player | `auth.Service.Guard` (valid token, not banned). `session` when banned players may still call it |
 | Admin | `guard.Read`, `guard.Write`, `guard.ManageKeys` |
-| Dịch vụ game | `servicekey.Service.Guard` |
+| Game service | `servicekey.Service.Guard` |
 
-4. Đọc body bằng `httpx.Decode`, trả bằng `httpx.OK`, `httpx.Created`, `httpx.Error`.
-5. Thao tác của admin thì gọi `audit.Record`.
-6. Thêm test trong `test/`.
+4. Read the body with `httpx.Decode`; reply with `httpx.OK`, `httpx.Created`, `httpx.Error`.
+5. Call `audit.Record` for admin actions.
+6. Add tests in `test/`.
 
-Route người chơi hoặc `/internal`: sửa **cùng lúc** danh sách ở `web/admin/src/pages/ApiUrls.tsx` và tài liệu ([client](../api/client.md) hoặc [dịch vụ](../integration/service-api.md)). `/internal` chỉ gắn vào mux nội bộ.
+For a player or `/internal` route, update **at the same time** the list in `web/admin/src/pages/ApiUrls.tsx` and the [client](../api/client/README.md) or [service](../api/service/README.md) docs: the API's own page, `endpoints.md`, `errors.md`. `/internal` is mounted only on the internal mux.
 
-## Thêm module
+## Adding a module
 
-1. Tạo `internal/<module>/`, có `NewService` và hàm `Register…`.
-2. Khai báo interface cho thứ cần từ module khác ngay trong module này.
-3. Nối trong `Build` ở `internal/app/app.go`.
+1. Create `internal/<module>/` with `NewService` and a `Register…` function.
+2. Declare, inside this module, interfaces for what it needs from other modules.
+3. Wire it in `Build` in `internal/app/app.go`.
 
-Không tạo package `utils` hay `common`.
+Do not create `utils` or `common` packages.
 
-## Thêm mã lỗi
+## Adding an error code
 
-Thêm hằng trong `internal/platform/fault/codes.go` và ghi vào [bảng mã lỗi](../api/errors.md). Đổi giá trị mã đã có là phá hợp đồng API.
+Add the constant in `internal/platform/fault/codes.go` and record it in the error table of whoever receives it: [client](../api/client/errors.md), [service](../api/service/errors.md) or [Admin](../admin.md#admin-api-error-codes). Changing the value of an existing code breaks the API contract.
 
-## Đổi authenticate
+## Changing authenticate
 
-`/internal/users/authenticate` phải giữ [hợp đồng với Matchmaking](../integration/matchmaking.md).
+`/internal/users/authenticate` must keep its [published contract](../api/service/authenticate-user.md): the services that call it depend on it.
 
-## Trang Admin
+## Admin site
 
-Web chỉ hiển thị và gọi API; quyền và nghiệp vụ nằm ở API. Giao diện theme light, tiếng Anh, switch thay checkbox, card mở/đóng được, mỗi card một dòng. Trang mới khai trong `web/admin/src/main.tsx`.
+The web only displays and calls the API; permissions and business rules live in the API. The interface uses a light theme, English, switches instead of checkboxes, collapsible cards, one card per row. Declare new pages in `web/admin/src/main.tsx`.

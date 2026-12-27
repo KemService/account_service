@@ -1,32 +1,32 @@
-# Tài khoản và quyền
+# Accounts and permissions
 
-## Vòng đời tài khoản admin
+## Admin account life cycle
 
-1. Người mới tự đăng ký ở màn hình đăng nhập (username, mật khẩu, tên, email). Tài khoản ở trạng thái `pending`.
-2. Root vào **Administration → Admins** và chọn **Approve** hoặc **Reject**. Từ chối là xóa tài khoản.
-3. Tài khoản được duyệt có quyền đọc. Root bật thêm quyền bằng các switch.
-4. Tắt **Account enabled** để khóa: mọi phiên bị đăng xuất ngay. Bật lại để mở.
+1. A new person registers on the sign-in screen (username, password, name, email). The account is `pending`.
+2. Root opens **Administration → Admins** and chooses **Approve** or **Reject**. Rejecting deletes the account.
+3. An approved account has read access. Root turns on more permissions with the switches.
+4. Turn off **Account enabled** to lock it: all its sessions are signed out at once. Turn it on again to unlock.
 
-Root được tạo lần đầu từ `ADMIN_INIT_*` ([Cài đặt](../operations/install.md)). Chỉ có một root; không khóa hay đổi quyền root được.
+Root is created the first time from `ADMIN_INIT_*` ([Installation](../operations/install.md)). There is only one root; it cannot be disabled and its permissions cannot be changed.
 
-## Quyền
+## Permissions
 
-| Quyền | Cho phép |
+| Permission | Allows |
 |---|---|
-| Đọc (mặc định) | Xem người chơi, ban, game data, game, API URLs, audit log |
-| **Can make changes** | Ban/gỡ ban, đăng xuất phiên người chơi, khôi phục hoặc xóa hẳn tài khoản lưu trữ, thêm/sửa game |
+| Read (default) | View players, bans, game data, games, API URLs, audit log |
+| **Can make changes** | Ban/unban, sign out player sessions, restore or permanently delete archived accounts, add/edit games |
 | **Can manage service keys and social login** | Service keys, Social login, Email, Config |
 
-Hai quyền sau độc lập: quyền ghi không bao gồm quyền quản lý key. Chỉ root cấp được.
+The last two are independent: the write permission does not include key management. Only root can grant them.
 
-## Tài khoản của bạn
+## Your own account
 
-- **Profile:** đổi tên và email.
-- **Change password:** đổi xong, mọi trình duyệt khác bị đăng xuất.
-- **Sessions:** xem và đăng xuất các trình duyệt đang đăng nhập.
+- **Profile:** change your name and email.
+- **Change password:** afterwards, every other browser is signed out.
+- **Sessions:** view and sign out the browsers that are signed in.
 
-Đăng nhập sai quá nhiều lần bị tạm chặn (mặc định 5 lần trong 15 phút). Root quên mật khẩu thì không có chức năng đặt lại.
+Too many failed sign-ins are temporarily blocked (by default 5 in 15 minutes). There is no way to reset a forgotten root password.
 
 ## Audit log
 
-**Administration → Audit log** ghi đăng nhập (cả lần sai), thay đổi quyền, ban, thao tác trên người chơi, game, key và cấu hình, kèm người làm, IP và thời điểm. Lọc theo **Action**, **Actor**, **Date**.
+**Administration → Audit log** records sign-ins (failed ones too), permission changes, bans, actions on players, games, keys and configuration, with who did it, the IP address and the time. Filter by **Action**, **Actor**, **Date**.

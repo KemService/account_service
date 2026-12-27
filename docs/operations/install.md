@@ -1,54 +1,54 @@
-# Cài đặt
+# Installation
 
-## Cần có
+## Requirements
 
-- Docker kèm Docker Compose.
-- Ba cổng trống: `8090` (người chơi), `8091` (Admin), `8092` (dịch vụ game).
+- Docker with Docker Compose.
+- Three free ports: `PUBLIC_PORT` (players), `ADMIN_PORT` (Admin), `INTERNAL_PORT` (game services). See [Configuration](configuration.md) for the defaults.
 
-Không dùng Docker thì cần Go, Node và PostgreSQL theo [phiên bản đang dùng](../development/dependencies.md).
+Without Docker you need Go, Node and PostgreSQL in the [versions in use](../development/dependencies.md).
 
-## Chạy bằng Docker Compose
+## Running with Docker Compose
 
 ```powershell
 Copy-Item .env.example .env
 ```
 
-Sửa `.env` trước khi chạy:
+Edit `.env` before running:
 
-- Đổi mọi giá trị `change_me`. `POSTGRES_PASSWORD` chỉ dùng chữ và số vì được ghép vào chuỗi kết nối.
-- Đổi cả `ADMIN_INIT_PASSWORD`: giá trị mẫu là một mật khẩu thật, ai đọc repo cũng biết.
-- Nên đặt `SECRETS_ENCRYPTION_KEY` ngay (cần để lưu App Secret, Apple private key, mật khẩu SMTP). Tạo bằng:
+- Change every `change_me` value. `POSTGRES_PASSWORD` may contain only letters and digits because it is inserted into the connection string.
+- Change `ADMIN_INIT_PASSWORD` too: the sample value is a real password that anyone who reads the repository knows.
+- Set `SECRETS_ENCRYPTION_KEY` now (needed to save the App Secret, Apple private key and SMTP password). Generate it with:
 
 ```powershell
 openssl rand -base64 32
 ```
 
-Khởi động:
+Start:
 
 ```powershell
 docker compose --env-file .env -f deploy/docker-compose.yml up -d --build
 ```
 
-Kiểm tra:
+Check (`<PUBLIC_URL>` is the address of the player API):
 
 ```powershell
-curl.exe http://127.0.0.1:8090/healthz
+curl.exe <PUBLIC_URL>/healthz
 ```
 
-Dịch vụ tự tạo schema khi database còn trống. Máy có `make` thì dùng `make up` và `make down`.
+The service creates the schema itself when the database is empty. If you have `make`, use `make up` and `make down`.
 
-## Lần đầu đăng nhập
+## First sign-in
 
-1. Mở `http://127.0.0.1:8091`, đăng nhập bằng `ADMIN_INIT_USER` / `ADMIN_INIT_PASSWORD`. Tài khoản root này chỉ được tạo khi chưa có admin nào: sửa `.env` về sau không đổi mật khẩu.
-2. Đổi mật khẩu ở **My account → Change password**.
-3. Thêm game ở **Management → Games**.
-4. Tạo key cho dịch vụ game ở **Management → Service keys**.
+1. Open `<ADMIN_URL>` and sign in with `ADMIN_INIT_USER` / `ADMIN_INIT_PASSWORD`. This root account is created only when there is no admin yet: editing `.env` later does not change the password.
+2. Change the password under **My account → Change password**.
+3. Add a game under **Management → Games**.
+4. Create a key for a game service under **Management → Service keys**.
 
-Chi tiết: [Games và Service keys](../admin/games-and-keys.md), [tích hợp Matchmaking](../integration/matchmaking.md).
+Details: [Games and Service keys](../admin/games-and-keys.md), [Service API](../api/service/README.md).
 
-## Chạy ngoài Docker
+## Running without Docker
 
-Cần một PostgreSQL trống. Build trang Admin rồi chạy dịch vụ từ gốc repo:
+You need an empty PostgreSQL database. Build the Admin site, then run the service from the repository root:
 
 ```powershell
 npm --prefix web/admin ci
@@ -59,7 +59,7 @@ npm --prefix web/admin run build
 ```
 
 ```powershell
-$env:DATABASE_URL='postgres://user:password@127.0.0.1:5432/account?sslmode=disable'; $env:ADMIN_INIT_PASSWORD='<mat khau root>'; go run ./cmd/account
+$env:DATABASE_URL='postgres://<db-user>:<db-password>@<db-host>:<db-port>/<db-name>?sslmode=disable'; $env:ADMIN_INIT_PASSWORD='<root password>'; go run ./cmd/account
 ```
 
-Dịch vụ không tự đọc file `.env`: đặt biến môi trường trong shell hoặc trình quản lý tiến trình. `ADMIN_INIT_PASSWORD` bắt buộc khi database chưa có admin nào.
+The service does not read the `.env` file itself: set the environment variables in the shell or process manager. `ADMIN_INIT_PASSWORD` is required while the database has no admin.

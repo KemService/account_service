@@ -1,10 +1,10 @@
 # Database
 
-PostgreSQL. Schema nằm trong `migrations/001_init.sql`, nhúng vào binary.
+PostgreSQL. The schema is in `migrations/001_init.sql`, embedded in the binary.
 
-## Bảng theo module
+## Tables by module
 
-| Module | Bảng |
+| Module | Tables |
 |---|---|
 | `player` | `players`, `player_game_data` |
 | `auth` | `player_credentials`, `player_sessions`, `email_codes`, `data_deletions` |
@@ -17,11 +17,11 @@ PostgreSQL. Schema nằm trong `migrations/001_init.sql`, nhúng vào binary.
 | `settings` | `app_settings` |
 | `audit` | `audit_logs` |
 
-Xóa một dòng `players` sẽ xóa theo (cascade) cách đăng nhập, phiên, mã email, `user_data` và lệnh ban của người đó.
+Deleting a `players` row cascades to that player's sign-in methods, sessions, email codes, `user_data` and bans.
 
-## Migration
+## Migrations
 
-Khi khởi động (nếu `DB_MIGRATE_ON_START=true`), các file `.sql` chưa áp dụng chạy theo thứ tự tên trong một transaction có khóa advisory, và được ghi vào `schema_migrations`.
+At startup (when `DB_MIGRATE_ON_START=true`), unapplied `.sql` files run in name order inside one transaction holding an advisory lock, and are recorded in `schema_migrations`.
 
-- **Chưa phát hành:** đổi schema thì sửa thẳng `001_init.sql`, không thêm file mới, và thêm SQL nâng cấp vào [Nâng cấp database cũ](../operations.md#nâng-cấp-database-cũ). File đã ghi là áp dụng sẽ không chạy lại, nên database cũ phải chạy SQL đó bằng tay.
-- **Sau khi phát hành:** không sửa migration cũ; thêm file số tiếp theo.
+- **Before release:** change the schema by editing `001_init.sql` directly, without adding files. A file recorded as applied does not run again, so the database must be recreated.
+- **After release:** do not edit old migrations; add the next numbered file.

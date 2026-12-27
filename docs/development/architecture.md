@@ -1,51 +1,51 @@
-# Kiến trúc
+# Architecture
 
-Một tiến trình Go, ba HTTP server, một database PostgreSQL. Trang Admin là React (Vite) build ra file tĩnh, do cổng Admin phục vụ.
+One Go process, three HTTP servers, one PostgreSQL database. The Admin site is React (Vite) built into static files, served on the Admin port.
 
-| Server | Cổng | Xác thực |
+| Server | Address setting | Authentication |
 |---|---|---|
-| Public | 8090 | Access token của người chơi |
-| Admin | 8091 | Cookie phiên, kèm header `X-Requested-With` cho request thay đổi dữ liệu |
-| Internal | 8092 | SECRET_KEY |
+| Public | `PUBLIC_ADDR` | Player access token |
+| Admin | `ADMIN_ADDR` | Session cookie, plus the `X-Requested-With` header for data-changing requests |
+| Internal | `INTERNAL_ADDR` | SECRET_KEY |
 
-## Thư mục
+## Folders
 
-| Đường dẫn | Nội dung |
+| Path | Content |
 |---|---|
-| `cmd/account` | Điểm vào, cờ `-healthcheck` |
-| `internal/app` | Nơi duy nhất nối module, gắn route, chạy server |
-| `internal/platform` | Hạ tầng: `config`, `httpx`, `fault`, `postgres`, `security`, `ratelimit`, `validate` |
-| `internal/<module>` | Một tính năng |
-| `migrations` | Schema, nhúng vào binary |
-| `web/admin` | Trang Admin |
-| `test` | Test API trên PostgreSQL thật |
+| `cmd/account` | Entry point, `-healthcheck` flag |
+| `internal/app` | The only place that wires modules, mounts routes and runs servers |
+| `internal/platform` | Infrastructure: `config`, `httpx`, `fault`, `postgres`, `security`, `ratelimit`, `validate` |
+| `internal/<module>` | One feature |
+| `migrations` | Schema, embedded in the binary |
+| `web/admin` | Admin site |
+| `test` | API tests against a real PostgreSQL |
 
-## Module
+## Modules
 
-| Module | Việc |
+| Module | Responsibility |
 |---|---|
-| `player` | Hồ sơ, `user_data` |
-| `auth` | Đăng ký, đăng nhập, phiên, khách, liên kết mạng xã hội, email, xóa tài khoản |
-| `social` | Cấu hình provider, xác minh token Google, Facebook, Apple |
-| `mailer` | Cấu hình SMTP, gửi mail |
-| `game` | Danh mục game |
-| `ban` | Lệnh cấm |
+| `player` | Profiles, `user_data` |
+| `auth` | Registration, sign-in, sessions, guests, social linking, email, account deletion |
+| `social` | Provider configuration, Google, Facebook and Apple token verification |
+| `mailer` | SMTP configuration, sending mail |
+| `game` | Game catalogue |
+| `ban` | Bans |
 | `verify` | `/internal/users/authenticate`, `/internal/users/authenticate/batch` |
-| `admin` | Tài khoản admin, phiên, quyền |
+| `admin` | Admin accounts, sessions, permissions |
 | `servicekey` | SECRET_KEY |
-| `settings` | Cấu hình đổi lúc đang chạy |
-| `audit` | Nhật ký thao tác |
+| `settings` | Configuration changeable at runtime |
+| `audit` | Audit log |
 
-## Nguyên tắc ghép module
+## Wiring rules
 
-- Module tự quản bảng của mình. Cần dữ liệu module khác thì khai báo interface ở phía dùng (ví dụ `auth.Players`, `auth.Bans`) và `internal/app` truyền bản cài đặt vào.
-- `platform/` không import module nghiệp vụ.
-- Lỗi nghiệp vụ là `*fault.Error` (không biết gì về HTTP); `httpx.Error` đổi sang status và khung phản hồi. Lỗi khác được ghi log và trả `INTERNAL_ERROR`.
-- Transaction đi theo `context`: `db.InTx` mở, mọi store gọi `db.Q(ctx)` tự dùng chung, kể cả qua module khác.
+- A module owns its tables. To use another module's data, it declares an interface on the consumer side (for example `auth.Players`, `auth.Bans`) and `internal/app` passes in the implementation.
+- `platform/` does not import business modules.
+- Business errors are `*fault.Error` (unaware of HTTP); `httpx.Error` turns them into a status and envelope. Other errors are logged and returned as `INTERNAL_ERROR`.
+- Transactions travel with `context`: `db.InTx` opens one, and every store calling `db.Q(ctx)` joins it, even across modules.
 
-## Điểm cần giữ
+## Invariants to keep
 
-- Chỉ lưu băm của token, key và mã email; mật khẩu băm Argon2id. Secret cần đọc lại thì mã hóa AES-256-GCM.
-- Mọi cách đăng nhập tạo phiên qua `auth.Service.open`, nên tài khoản lưu trữ bị chặn tại một chỗ.
-- Khi đổi cách đăng nhập, gọi `LockForUpdate` ở đầu transaction, trước khi khóa bảng khác, để tránh deadlock và ghi đè lẫn nhau.
-- Đếm lần thử **trước** khi kiểm tra mật khẩu để request song song không cùng lọt.
+- Store only hashes of tokens, keys and email codes; passwords are hashed with Argon2id. Secrets that must be read back are encrypted with AES-256-GCM.
+- Every sign-in method creates its session through `auth.Service.open`, so archived accounts are blocked in one place.
+- When changing sign-in methods, call `LockForUpdate` at the start of the transaction, before locking other tables, to avoid deadlocks and lost updates.
+- Count an attempt **before** checking the password so parallel requests cannot slip through together.

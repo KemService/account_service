@@ -1,31 +1,31 @@
-# Phụ thuộc
+# Dependencies
 
-Phiên bản được ghim tại thời điểm 2026-12-27. Bảng này phải khớp với `go.mod`, `web/admin/package.json`, `deploy/`.
+Versions pinned as of 2026-12-27. These tables must match `go.mod`, `web/admin/package.json` and `deploy/`.
 
-## Công cụ và image
+## Tools and images
 
-| Thành phần | Phiên bản | Khai ở |
+| Component | Version | Declared in |
 |---|---|---|
-| Go (tối thiểu) | 1.26.0 | `go.mod` |
-| Image build Go | `golang:1.26.12-alpine` | `deploy/Dockerfile` |
-| Image build web (Node) | `node:24.24.0-alpine` | `deploy/Dockerfile` |
-| Image chạy | `gcr.io/distroless/static-debian12:nonroot` | `deploy/Dockerfile` |
+| Go (minimum) | 1.26.0 | `go.mod` |
+| Go build image | `golang:1.26.12-alpine` | `deploy/Dockerfile` |
+| Web build image (Node) | `node:24.24.0-alpine` | `deploy/Dockerfile` |
+| Runtime image | `gcr.io/distroless/static-debian12:nonroot` | `deploy/Dockerfile` |
 | PostgreSQL | `postgres:16.16-alpine` | `deploy/docker-compose.yml` |
 
-Image distroless không có tag theo phiên bản nên vẫn đổi theo bản mới của Debian 12. Các tag khác ghim số phiên bản nhưng không ghim digest.
+The distroless image has no version tags, so it still changes with new Debian 12 releases. The other tags pin a version number but not a digest.
 
-## Thư viện Go
+## Go libraries
 
-| Module | Phiên bản |
+| Module | Version |
 |---|---|
 | `github.com/jackc/pgx/v5` | v5.13.0 |
 | `golang.org/x/crypto` | v0.62.0 |
 
-Thư viện gián tiếp và checksum ở `go.mod`, `go.sum`.
+Indirect libraries and checksums are in `go.mod` and `go.sum`.
 
-## Thư viện web
+## Web libraries
 
-| Gói | Phiên bản |
+| Package | Version |
 |---|---|
 | `react`, `react-dom` | 19.3.1 |
 | `lucide-react` | 1.96.0 |
@@ -35,12 +35,12 @@ Thư viện gián tiếp và checksum ở `go.mod`, `go.sum`.
 | `@types/react` | 19.3.4 |
 | `@types/react-dom` | 19.3.0 |
 
-`package.json` ghi đúng phiên bản (không có `^`); `package-lock.json` khóa cả gói gián tiếp. Cài bằng `npm ci`.
+`package.json` states exact versions (no `^`); `package-lock.json` also locks indirect packages. Install with `npm ci`.
 
-## Nâng cấp
+## Upgrading
 
-- **Go:** `go get <module>@<phiên bản>`, `go mod tidy`, chạy test.
-- **npm:** `npm --prefix web/admin install <gói>@<phiên bản> --save-exact`, rồi `npm --prefix web/admin run build`.
-- **Image:** đổi tag trong `deploy/`, build lại. PostgreSQL lên bản vá trong 16 chỉ cần đổi tag; lên major khác phải dump và restore ([sao lưu](../operations/deployment.md#sao-lưu)).
+- **Go:** `go get <module>@<version>`, `go mod tidy`, run the tests.
+- **npm:** `npm --prefix web/admin install <package>@<version> --save-exact`, then `npm --prefix web/admin run build`.
+- **Images:** change the tag in `deploy/` and rebuild. A PostgreSQL patch release within 16 only needs a new tag; a new major version needs a dump and restore ([backups](../operations/deployment.md#backups)).
 
-Cập nhật bảng này trong cùng thay đổi.
+Update these tables in the same change.

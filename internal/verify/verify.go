@@ -13,7 +13,7 @@ import (
 	"github.com/KemService/account_service/internal/platform/httpx"
 )
 
-// Path là đường dẫn theo hợp đồng user_service của Matchmaking.
+// Path là đường dẫn đã công bố trong docs/api/service/authenticate-user.md.
 const Path = "/internal/users/authenticate"
 
 // Sessions xác thực access token của người chơi.

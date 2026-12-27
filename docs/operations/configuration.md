@@ -1,60 +1,60 @@
-# Cấu hình
+# Configuration
 
-Dịch vụ đọc cấu hình từ biến môi trường; sửa xong phải khởi động lại. Biến để trống dùng giá trị mặc định. Với Docker Compose, đặt trong `.env` (mẫu: [`.env.example`](../../.env.example)).
+The service reads its configuration from environment variables; restart after changing them. An empty variable uses the default. The addresses and ports in the tables below are only defaults: change them to suit your setup. Other pages write them as placeholders such as `<PUBLIC_PORT>`. With Docker Compose, set them in `.env` (sample: [`.env.example`](../../.env.example)).
 
-Đăng nhập khách, thời gian lưu tài khoản đã xóa, email và đăng nhập mạng xã hội cấu hình trên trang Admin, có hiệu lực ngay: xem [Đăng nhập và email](../admin/login-and-email.md).
+Guest sign-in, how long deleted accounts are kept, email and social sign-in are configured on the Admin site and take effect at once: see [Sign-in and email](../admin/login-and-email.md).
 
-## Chỉ dùng cho Docker Compose
+## Docker Compose only
 
-| Biến | Mặc định | Ý nghĩa |
+| Variable | Default | Meaning |
 |---|---|---|
-| `POSTGRES_DB` | `account` | Tên database |
-| `POSTGRES_USER` | `account_user` | User database |
-| `POSTGRES_PASSWORD` | bắt buộc | Chỉ chữ và số. Chỉ có tác dụng khi tạo volume database lần đầu |
-| `PUBLIC_BIND`, `PUBLIC_PORT` | `0.0.0.0`, `8090` | Địa chỉ và cổng máy chủ cho API người chơi |
-| `ADMIN_BIND`, `ADMIN_PORT` | `127.0.0.1`, `8091` | Như trên, cho trang Admin |
-| `INTERNAL_BIND`, `INTERNAL_PORT` | `127.0.0.1`, `8092` | Như trên, cho `/internal` |
+| `POSTGRES_DB` | `account` | Database name |
+| `POSTGRES_USER` | `account_user` | Database user |
+| `POSTGRES_PASSWORD` | required | Letters and digits only. Applies only when the database volume is first created |
+| `PUBLIC_BIND`, `PUBLIC_PORT` | `0.0.0.0`, `8090` | Host address and port of the player API |
+| `ADMIN_BIND`, `ADMIN_PORT` | `127.0.0.1`, `8091` | Same, for the Admin site |
+| `INTERNAL_BIND`, `INTERNAL_PORT` | `127.0.0.1`, `8092` | Same, for `/internal` |
 
-Compose chỉ chuyển vào container những biến khai trong `deploy/docker-compose.yml`; biến khác đặt trong `.env` không có tác dụng.
+Compose passes into the container only the variables declared in `deploy/docker-compose.yml`; other variables in `.env` have no effect.
 
-## Địa chỉ và kết nối
+## Addresses and connections
 
-| Biến | Mặc định | Ý nghĩa |
+| Variable | Default | Meaning |
 |---|---|---|
-| `DATABASE_URL` | bắt buộc | Chuỗi kết nối PostgreSQL. Compose tự ghép |
-| `DB_MIGRATE_ON_START` | `true` | Chạy migration khi khởi động |
-| `PUBLIC_ADDR` | `:8090` | Địa chỉ nghe của API người chơi |
-| `ADMIN_ADDR` | `127.0.0.1:8091` | Địa chỉ nghe của Admin. Trong container là `:8091` |
-| `INTERNAL_ADDR` | `127.0.0.1:8092` | Địa chỉ nghe của `/internal`. Trong container là `:8092` |
-| `ADMIN_WEB_DIR` | `web/admin/dist` | Thư mục trang Admin đã build. Image Docker đặt sẵn |
-| `PUBLIC_API_URL` | `http://localhost:8090` | Địa chỉ gốc bên ngoài: hiện ở trang **API URLs** và trong URL trạng thái xóa dữ liệu gửi Facebook |
-| `INTERNAL_API_URL` | `http://localhost:8092` | Địa chỉ gốc dịch vụ game dùng, hiện ở **API URLs** |
+| `DATABASE_URL` | required | PostgreSQL connection string. Compose builds it |
+| `DB_MIGRATE_ON_START` | `true` | Run migrations at startup |
+| `PUBLIC_ADDR` | `:8090` | Listen address of the player API |
+| `ADMIN_ADDR` | `127.0.0.1:8091` | Listen address of Admin. `:8091` inside the container |
+| `INTERNAL_ADDR` | `127.0.0.1:8092` | Listen address of `/internal`. `:8092` inside the container |
+| `ADMIN_WEB_DIR` | `web/admin/dist` | Folder of the built Admin site. Preset in the Docker image |
+| `PUBLIC_API_URL` | `http://localhost:8090` | External base URL: shown on the **API URLs** page and used in the data deletion status URL sent to Facebook |
+| `INTERNAL_API_URL` | `http://localhost:8092` | Base URL that game services use, shown on **API URLs** |
 
-Hai biến `*_API_URL` không đổi cổng nghe. Compose ghép mặc định theo `PUBLIC_PORT` và `INTERNAL_PORT`. Mọi admin đã duyệt đều xem được hai địa chỉ này.
+The two `*_API_URL` variables do not change the listening ports. Compose derives their defaults from `PUBLIC_PORT` and `INTERNAL_PORT`. Every approved admin can see both addresses.
 
-## Phiên đăng nhập và giới hạn thử
+## Sessions and attempt limits
 
-| Biến | Mặc định | Ý nghĩa |
+| Variable | Default | Meaning |
 |---|---|---|
-| `ACCESS_TOKEN_TTL_MIN` | `60` | Access token của người chơi sống bao nhiêu phút |
-| `REFRESH_TOKEN_TTL_DAYS` | `30` | Refresh token, tính lại mỗi lần refresh |
-| `ADMIN_SESSION_TTL_MIN` | `720` | Phiên admin, gia hạn mỗi lần dùng |
-| `LOGIN_MAX_FAILURES` | `5` | Số lần thử mật khẩu trong một cửa sổ (đăng nhập theo username và IP; nhập mật khẩu hiện tại theo tài khoản) |
-| `LOGIN_WINDOW_SEC` | `900` | Độ dài cửa sổ trên, tính bằng giây |
-| `RATE_LIMIT_IP_PER_MIN` | `30` | Số request xác thực mỗi IP mỗi phút (đăng ký, đăng nhập, email, liên kết, xóa tài khoản) |
+| `ACCESS_TOKEN_TTL_MIN` | `60` | Lifetime of a player access token in minutes |
+| `REFRESH_TOKEN_TTL_DAYS` | `30` | Refresh token lifetime, counted again from each refresh |
+| `ADMIN_SESSION_TTL_MIN` | `720` | Admin session, extended on each use |
+| `LOGIN_MAX_FAILURES` | `5` | Password attempts per window (sign-in: per username and IP; current password: per account) |
+| `LOGIN_WINDOW_SEC` | `900` | Length of that window in seconds |
+| `RATE_LIMIT_IP_PER_MIN` | `30` | Authentication requests per IP per minute (register, sign-in, email, linking, account deletion) |
 
-Các biến số nhận từ 1 đến 1000000.
+Numeric variables accept 1 to 1000000.
 
-## Bảo mật và log
+## Security and logging
 
-| Biến | Mặc định | Ý nghĩa |
+| Variable | Default | Meaning |
 |---|---|---|
-| `ADMIN_INIT_USER` | `admin` (`.env.example` đặt `admin_root`) | Username root: 3–64 ký tự `a-z A-Z 0-9 . _ -` |
-| `ADMIN_INIT_PASSWORD` | trống | 8–128 ký tự. Bắt buộc khi database chưa có admin nào |
-| `ADMIN_COOKIE_SECURE` | `false` | Đặt `true` khi trang Admin chạy qua HTTPS |
-| `SECRETS_ENCRYPTION_KEY` | trống | 32 byte base64. Trống thì không lưu được secret trên trang Admin |
-| `CORS_ALLOWED_ORIGINS` | trống | Origin của game web, cách nhau dấu phẩy; `*` là mọi origin |
-| `TRUST_PROXY_HEADERS` | `false` | Lấy IP client từ `X-Forwarded-For`. Chỉ bật sau reverse proxy. Không áp dụng cho cổng `/internal` |
+| `ADMIN_INIT_USER` | `admin` (`.env.example` sets `admin_root`) | Root username: 3–64 characters of `a-z A-Z 0-9 . _ -` |
+| `ADMIN_INIT_PASSWORD` | empty | 8–128 characters. Required while the database has no admin |
+| `ADMIN_COOKIE_SECURE` | `false` | Set `true` when the Admin site runs over HTTPS |
+| `SECRETS_ENCRYPTION_KEY` | empty | 32 bytes in base64. When empty, secrets cannot be saved on the Admin site |
+| `CORS_ALLOWED_ORIGINS` | empty | Origins of web games, comma separated; `*` means any origin |
+| `TRUST_PROXY_HEADERS` | `false` | Take the client IP from `X-Forwarded-For`. Enable only behind a reverse proxy. Does not apply to the `/internal` port |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` |
 
-`TEST_DATABASE_URL` và `ADMIN_API_PROXY_TARGET` chỉ dùng khi [phát triển](../development/setup-and-testing.md).
+`TEST_DATABASE_URL` and `ADMIN_API_PROXY_TARGET` are used only for [development](../development/setup-and-testing.md).

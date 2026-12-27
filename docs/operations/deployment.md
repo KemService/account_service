@@ -1,52 +1,52 @@
-# Triển khai
+# Deployment
 
-## Cổng nào mở cho ai
+## Who each port is for
 
-| Cổng | Cho ai | Nên mở |
+| Port setting | For | Expose to |
 |---|---|---|
-| `8090` | Game client, Facebook | Internet, qua reverse proxy HTTPS |
-| `8091` | Admin | Chỉ máy cục bộ, VPN hoặc mạng riêng |
-| `8092` | Dịch vụ game | Chỉ mạng riêng. Không bao giờ đưa ra Internet |
+| `PUBLIC_PORT` | Game clients, Facebook | The Internet, through an HTTPS reverse proxy |
+| `ADMIN_PORT` | Admins | Local machine, VPN or private network only |
+| `INTERNAL_PORT` | Game services | Private network only. Never the Internet |
 
-## Reverse proxy HTTPS
+## HTTPS reverse proxy
 
-Dịch vụ chỉ nói HTTP, nên đặt reverse proxy HTTPS trước cổng `8090`. Ví dụ khối `location` của nginx:
+The service speaks only HTTP, so put an HTTPS reverse proxy in front of `PUBLIC_PORT`. Example nginx `location` block:
 
 ```nginx
 location / {
-    proxy_pass http://127.0.0.1:8090;
+    proxy_pass http://<private-address>:<PUBLIC_PORT>;
     proxy_set_header Host $host;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     client_max_body_size 2m;
 }
 ```
 
-Kèm theo trong `.env`:
+With this in `.env`, where `<private-address>` is an address only the proxy can reach (the loopback address when both run on the same machine):
 
 ```ini
-PUBLIC_BIND=127.0.0.1
+PUBLIC_BIND=<private-address>
 TRUST_PROXY_HEADERS=true
 PUBLIC_API_URL=https://account.example.com
 ```
 
-`TRUST_PROXY_HEADERS` lấy địa chỉ cuối trong `X-Forwarded-For`. Bật khi client vẫn gọi thẳng được cổng `8090` thì giới hạn tần suất theo IP bị giả mạo.
+`TRUST_PROXY_HEADERS` takes the last address in `X-Forwarded-For`. If it is on while clients can still reach `PUBLIC_PORT` directly, the per-IP rate limit can be spoofed.
 
-Đưa cả trang Admin qua HTTPS thì đặt thêm `ADMIN_COOKIE_SECURE=true`.
+If the Admin site also goes through HTTPS, set `ADMIN_COOKIE_SECURE=true` as well.
 
-## Kết nối ra ngoài
+## Outbound connections
 
-| Đến | Khi nào |
+| To | When |
 |---|---|
-| `googleapis.com`, `appleid.apple.com`, `facebook.com`, `graph.facebook.com` | Bật đăng nhập mạng xã hội |
-| Máy chủ SMTP | Bật gửi email |
+| `googleapis.com`, `appleid.apple.com`, `facebook.com`, `graph.facebook.com` | Social sign-in is enabled |
+| The SMTP server | Email is enabled |
 
-## Khóa mã hóa secret
+## Secret encryption key
 
-`SECRETS_ENCRYPTION_KEY` mã hóa Facebook App Secret, Apple private key và mật khẩu SMTP trong database. Cất khóa này riêng với bản sao lưu database. Đổi hoặc mất khóa thì phải nhập lại các secret trên trang Admin.
+`SECRETS_ENCRYPTION_KEY` encrypts the Facebook App Secret, Apple private key and SMTP password in the database. Keep this key apart from database backups. If it changes or is lost, the secrets must be entered again on the Admin site.
 
-## Sao lưu
+## Backups
 
-Mọi dữ liệu nằm trong PostgreSQL (volume `postgres_data`). Sao lưu thêm file `.env`. Tạo bản dump:
+All data is in PostgreSQL (volume `postgres_data`). Back up the `.env` file too. Create a dump:
 
 ```powershell
 docker compose --env-file .env -f deploy/docker-compose.yml exec postgres pg_dump -U account_user -d account -Fc -f /tmp/account.dump
@@ -56,20 +56,20 @@ docker compose --env-file .env -f deploy/docker-compose.yml exec postgres pg_dum
 docker compose --env-file .env -f deploy/docker-compose.yml cp postgres:/tmp/account.dump ./account.dump
 ```
 
-File dump chứa dữ liệu người chơi: không commit. `docker compose down -v` xóa cả volume database.
+The dump contains player data: do not commit it. `docker compose down -v` also deletes the database volume.
 
-## Theo dõi
+## Monitoring
 
-- `GET /healthz` có ở cả ba cổng: 200 khi kết nối được database, 503 khi không. Compose dùng nó làm healthcheck (`account -healthcheck`).
-- Log là JSON ra stdout:
+- `GET /healthz` exists on all three ports: 200 when the database is reachable, 503 when not. Compose uses it as the healthcheck (`account -healthcheck`).
+- Logs are JSON on stdout:
 
 ```powershell
 docker compose --env-file .env -f deploy/docker-compose.yml logs -f account
 ```
 
-- Mỗi phản hồi có header `X-Request-Id`; lỗi `INTERNAL_ERROR` ghi log kèm `request_id` này.
-- Thao tác của admin xem ở **Administration → Audit log**.
+- Every response has an `X-Request-Id` header; an `INTERNAL_ERROR` is logged with this `request_id`.
+- Admin actions are under **Administration → Audit log**.
 
-## Cập nhật bản mới
+## Upgrading
 
-Sao lưu trước. Nếu database tạo từ bản cũ, chạy [SQL nâng cấp](../operations.md#nâng-cấp-database-cũ), rồi build và khởi động lại bằng lệnh `up -d --build` ở [Cài đặt](install.md). Dịch vụ dừng êm: chờ request đang chạy tối đa 10 giây.
+Back up first, then rebuild and restart with the `up -d --build` command in [Installation](install.md). The service stops gracefully: it waits up to 10 seconds for running requests.

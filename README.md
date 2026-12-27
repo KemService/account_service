@@ -1,39 +1,41 @@
 # account_service
 
-Dịch vụ tài khoản và xác thực dùng chung cho nhiều game: đăng ký, đăng nhập (mật khẩu, Google, Facebook, Apple, khách), hồ sơ, dữ liệu người chơi theo game, ban, và trang Admin. Viết bằng Go, dữ liệu trong PostgreSQL, trang Admin bằng React.
+A shared account and authentication service for multiple games: registration, sign-in (password, Google, Facebook, Apple, guest), profiles, per-game player data, bans and an Admin site. Written in Go, with data in PostgreSQL and a React Admin site.
 
-| Cổng | Dành cho | Mặc định |
-|---|---|---|
-| `8090` | Game client | công khai |
-| `8091` | Trang và API Admin | chỉ `127.0.0.1` |
-| `8092` | Dịch vụ game (`/internal`), ví dụ Matchmaking | chỉ `127.0.0.1` |
+| Address | For | Reachable by default from | Port setting |
+|---|---|---|---|
+| `<PUBLIC_URL>` | Game clients | anywhere | `PUBLIC_PORT` |
+| `<ADMIN_URL>` | Admin site and API | this machine only | `ADMIN_PORT` |
+| `<SERVICE_URL>` | Backend services (`/internal`), for example game servers | this machine only | `INTERNAL_PORT` |
 
-## Chạy nhanh
+Default values are listed in [Configuration](docs/operations/configuration.md).
 
-Cần Docker kèm Docker Compose.
+## Quick start
+
+You need Docker with Docker Compose.
 
 ```powershell
 Copy-Item .env.example .env
 ```
 
-Đổi mọi giá trị `change_me` và `ADMIN_INIT_PASSWORD` trong `.env`, rồi:
+Change every `change_me` value and `ADMIN_INIT_PASSWORD` in `.env`, then:
 
 ```powershell
 docker compose --env-file .env -f deploy/docker-compose.yml up -d --build
 ```
 
-Mở trang Admin tại `http://127.0.0.1:8091`, đăng nhập bằng `ADMIN_INIT_USER` / `ADMIN_INIT_PASSWORD`, thêm game với **game code** giống bên Matchmaking, rồi tạo một key ở **Service keys**. Các bước đầy đủ: [Cài đặt](docs/operations/install.md).
+Open the Admin site at `<ADMIN_URL>`, sign in with `ADMIN_INIT_USER` / `ADMIN_INIT_PASSWORD`, add a game and give it a **game code**, then create a key under **Service keys**. Full steps: [Installation](docs/operations/install.md).
 
-## Tài liệu
+## Documentation
 
-| Bạn là | Bắt đầu từ |
+| You are | Start here |
 |---|---|
-| Người vận hành: cài đặt, cấu hình, triển khai, mở rộng | [Vận hành](docs/operations.md) |
-| Admin: người chơi, ban, game, key, đăng nhập, email | [Trang Admin](docs/admin.md) |
-| Người làm game client | [API cho Game Client](docs/api/client.md) |
-| Người làm service phía server | [API cho dịch vụ](docs/integration/service-api.md), [Matchmaking](docs/integration/matchmaking.md) |
-| Người phát triển tiếp dự án | [Phát triển](docs/development.md) |
+| An operator: installation, configuration, deployment, scaling | [Operations](docs/operations.md) |
+| An admin: players, bans, games, keys, sign-in, email | [Admin site](docs/admin.md) |
+| A game client developer | [Game Client API](docs/api/client/README.md) |
+| A backend service developer | [Service API](docs/api/service/README.md) |
+| A contributor to this project | [Development](docs/development.md) |
 
-## Giấy phép
+## License
 
-Apache-2.0. Xem [LICENSE](LICENSE).
+Apache-2.0. See [LICENSE](LICENSE).

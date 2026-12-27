@@ -1,24 +1,24 @@
-# Games và Service keys
+# Games and Service keys
 
 ## Games
 
-**Management → Games → Add game** (cần quyền ghi):
+**Management → Games → Add game** (requires the write permission):
 
-| Trường | Ghi chú |
+| Field | Notes |
 |---|---|
-| Game code | 1–64 ký tự `a-z A-Z 0-9 . _ -`, trùng với bên Matchmaking. **Không đổi được sau khi tạo** |
-| Name | 1–128 ký tự |
-| Max user data (KB) | Giới hạn `user_data` mỗi người chơi: 1–1024, mặc định 512 |
+| Game code | 1–64 characters of `a-z A-Z 0-9 . _ -`; clients and services send it. **Cannot be changed after creation** |
+| Name | 1–128 characters |
+| Max user data (KB) | Limit of `user_data` per player: 1–1024, default 512 |
 
-Mở một game để đổi tên, giới hạn, hoặc tắt **Players can sign in to this game**. Game tắt thì client và dịch vụ nhận `GAME_DISABLED`. Không có chức năng xóa game.
+Open a game to change its name or limit, or to turn off **Players can sign in to this game**. When a game is off, clients and services receive `GAME_DISABLED`. Games cannot be deleted.
 
-Hạ giới hạn không cắt dữ liệu đã lưu, chỉ chặn lần ghi sau vượt giới hạn.
+Lowering the limit does not cut stored data; it only rejects later writes that exceed it.
 
 ## Service keys
 
-Mỗi dịch vụ gọi `/internal` cần một SECRET_KEY. Cần quyền **Can manage service keys and social login**.
+Every service that calls `/internal` needs a SECRET_KEY. Requires the permission **Can manage service keys and social login**.
 
-- **Create key:** đặt tên và mô tả. Giá trị key **chỉ hiện một lần**; database chỉ lưu băm.
-- Tắt (**Key is active**) hoặc xóa có hiệu lực ngay ở request tiếp theo.
-- Xoay key không gián đoạn: tạo key mới, đổi bên dịch vụ gọi, rồi tắt key cũ.
-- Mọi key đang bật đọc, ghi được mọi game. Nên cấp mỗi dịch vụ một key để thu hồi riêng.
+- **Create key:** give it a name and description. The key value is **shown only once**; the database stores only a hash.
+- Turning a key off (**Key is active**) or deleting it takes effect on the next request.
+- Rotate without downtime: create a new key, switch the calling service, then turn off the old key.
+- Every active key can read and write every game. Give each service its own key so you can revoke them separately.

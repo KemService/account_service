@@ -1,11 +1,11 @@
-# Phát triển
+# Development
 
-Dành cho người viết tiếp mã của Account Service. Quy tắc bắt buộc nằm trong [AGENTS.md](../AGENTS.md).
+For those who work on the Account Service code. The mandatory rules are in [AGENTS.md](../AGENTS.md).
 
-| Cần làm | Đọc |
+| Task | Read |
 |---|---|
-| Hiểu cấu trúc mã | [Kiến trúc](development/architecture.md) |
-| Chạy, test, sửa trang Admin | [Môi trường và test](development/setup-and-testing.md) |
-| Thêm route, module, mã lỗi | [Thêm tính năng](development/adding-features.md) |
-| Bảng và migration | [Database](development/database.md) |
-| Phiên bản công cụ, thư viện | [Phụ thuộc](development/dependencies.md) |
+| Understand the code structure | [Architecture](development/architecture.md) |
+| Run, test, change the Admin site | [Setup and testing](development/setup-and-testing.md) |
+| Add a route, module or error code | [Adding features](development/adding-features.md) |
+| Tables and migrations | [Database](development/database.md) |
+| Tool and library versions | [Dependencies](development/dependencies.md) |

@@ -1,23 +1,25 @@
-## Bảo mật & Git (bắt buộc)
-- Không commit `.env`, secret, mật khẩu, file dump DB hay build artifact.
-- Cấu hình qua biến môi trường, khai báo mẫu trong `.env.example`.
-- Không ghi log hay trả về mật khẩu, token, SECRET_KEY (chỉ trả một lần lúc tạo). DB chỉ lưu băm của token và key.
-- SQL luôn dùng tham số; không tin `user_id` từ client.
-- Quản lý SECRET_KEY cần quyền `can_manage_keys`, không đi kèm quyền ghi.
-- `/internal` chỉ nằm trên cổng dịch vụ; không gắn vào cổng công khai.
+## Security & Git (mandatory)
+- Do not commit `.env`, secrets, passwords, database dumps or build artifacts.
+- Configure through environment variables, with samples declared in `.env.example`.
+- Never log or return passwords, tokens or SECRET_KEY (returned only once, at creation). The database stores only hashes of tokens and keys.
+- SQL always uses parameters; never trust a `user_id` sent by the client.
+- Managing SECRET_KEY requires the `can_manage_keys` permission, which does not come with the write permission.
+- `/internal` exists only on the service port; never mount it on the public port.
 
-## Cấu trúc mã
-- Chia theo tính năng: `internal/<module>/`; hạ tầng ở `internal/platform/`; chỉ `internal/app/` ghép module.
-- Module tự quản bảng của mình; cần dữ liệu module khác thì gọi qua interface khai báo ở phía dùng. Ngoại lệ: khóa ngoại trong migration.
-- `platform/` không import module nghiệp vụ. Không tạo package `utils`/`common`.
-- Dịch vụ chưa phát hành: đổi schema thì sửa thẳng `migrations/001_init.sql`, không thêm file mới, và thêm SQL nâng cấp vào mục "Nâng cấp database cũ" trong `docs/operations.md`. Sau khi phát hành thì không sửa migration cũ; thêm file số tiếp theo.
-- Đổi `/internal/users/authenticate` phải giữ hợp đồng trong `docs/integration/matchmaking.md`.
-- Thêm, sửa hoặc xóa API cho người chơi (cổng public) hay dịch vụ (`/internal`) thì phải sửa danh sách ở trang **API URLs** (`web/admin/src/pages/ApiUrls.tsx`) trong cùng thay đổi, kèm tài liệu tương ứng (`docs/api/client.md` hoặc `docs/integration/matchmaking.md`).
+## Code structure
+- Split by feature: `internal/<module>/`; infrastructure in `internal/platform/`; only `internal/app/` wires modules together.
+- A module owns its tables; to get another module's data, call it through an interface declared on the consumer side. Exception: foreign keys in migrations.
+- `platform/` does not import business modules. Do not create `utils`/`common` packages.
+- The service is not released yet: change the schema by editing `migrations/001_init.sql` directly, without adding files; recreate dev databases. After release, do not edit old migrations; add the next numbered file.
+- A change to `/internal/users/authenticate` must keep the contract in `docs/api/service/authenticate-user.md`.
+- Adding, changing or removing a player API (public port) or service API (`/internal`) requires updating the list on the **API URLs** page (`web/admin/src/pages/ApiUrls.tsx`) in the same change, along with the docs in `docs/api/client/` or `docs/api/service/`: the API's own page, `endpoints.md`, `errors.md`.
+- Write all documentation in English.
+- Docs are for anyone who runs the service: use placeholders (`<PUBLIC_URL>`, `<ADMIN_URL>`, `<SERVICE_URL>`, `<PUBLIC_PORT>`...), not fixed ports or IP addresses; default values appear only in `docs/operations/configuration.md`.
 
-## Trang Admin
-- Web chỉ hiển thị và gọi API; quyền và nghiệp vụ nằm ở API.
-- Admin chỉ xem hồ sơ và game data của người chơi; không sửa, không đặt lại mật khẩu. Thao tác duy nhất trên người chơi: ban/gỡ ban, đăng xuất phiên, khôi phục hoặc xóa hẳn tài khoản người chơi đã yêu cầu xóa (cần quyền ghi).
-- Theme light, toàn bộ tiếng Anh, switch thay checkbox, card mở/đóng được, mỗi card một dòng.
+## Admin site
+- The web only displays and calls the API; permissions and business rules live in the API.
+- Admins can only view player profiles and game data; they cannot edit them or reset passwords. The only actions on a player: ban/unban, sign out sessions, restore or permanently delete an account the player asked to delete (requires the write permission).
+- Light theme, entirely in English, switches instead of checkboxes, collapsible cards, one card per row.
 
 ## graphify
 

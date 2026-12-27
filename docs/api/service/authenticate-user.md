@@ -1,0 +1,88 @@
+# Authenticate a player
+
+[Service API](README.md) · [All endpoints](endpoints.md) · [Error codes](errors.md)
+
+`POST /internal/users/authenticate`
+
+Checks a player's access token for one game and returns the player ID. Call it when a player connects to your service, with the token the game client sent you.
+
+## Authentication
+
+A `SECRET_KEY` as `Authorization: Bearer <SECRET_KEY>`. The player's token is never used as the header.
+
+## Parameters
+
+| Name | In | Type | Required | Description |
+|---|---|---|---|---|
+| `access_token` | body | string | yes | The player's access token. |
+| `game_code` | body | string | yes | Game code declared on the Admin **Games** page. |
+
+## Request
+
+```http
+POST /internal/users/authenticate HTTP/1.1
+Host: <service-host>
+Authorization: Bearer <SECRET_KEY>
+Content-Type: application/json
+
+{"access_token": "<player_access_token>", "game_code": "chess"}
+```
+
+## Response
+
+```http
+HTTP/1.1 200 OK
+Content-Type: application/json; charset=utf-8
+
+{
+  "success": true,
+  "error_code": "",
+  "error_message": "",
+  "data": {"user_id": "0c4f2a9e-7b3d-4e51-9a86-2f1d5c7b8a30"}
+}
+```
+
+### Fields of `data`
+
+| Field | Type | Description |
+|---|---|---|
+| `user_id` | string (UUID) | The player ID. It never changes; use it as the key in your own storage. |
+
+## Errors
+
+| HTTP | `error_code` | When | What to do |
+|---|---|---|---|
+| 401 | `UNAUTHORIZED` | The key is missing, wrong, disabled or deleted. | Check the configured key. Do not retry with the same one. |
+| 400 | `INVALID_REQUEST` | The body is not valid JSON, or `access_token` or `game_code` is missing. | Fix the caller. |
+| 403 | `INVALID_TOKEN` | The player's token is wrong, expired or revoked. | Reject the player; the client refreshes and reconnects. |
+| 404 | `NOT_FOUND` | No game has this code. | Check the configured game code. |
+| 403 | `GAME_DISABLED` | The game is switched off. | Reject the player. |
+| 403 | `USER_BANNED` | Banned globally or from this game. `error_message` holds the reason. | Reject the player and show the message. |
+| 500 | `INTERNAL_ERROR` | Unexpected server error. | Retry later. Report the `X-Request-Id` response header to the operator. |
+
+Example:
+
+```http
+HTTP/1.1 403 Forbidden
+Content-Type: application/json; charset=utf-8
+
+{
+  "success": false,
+  "error_code": "INVALID_TOKEN",
+  "error_message": "Your session is invalid or expired. Please sign in again.",
+  "data": null
+}
+```
+
+## Notes
+
+- Checks run in this order, and the first failure is returned: key, body, token, game, ban.
+- On every error `data` is `null`.
+- A bad player token gives **403**; 401 always means your own key is wrong.
+- This call returns no `user_data`; [read it separately](get-user-data.md).
+- A token stays usable until it expires or is revoked. To enforce a new ban or logout on long sessions, authenticate again periodically.
+
+## Related
+
+- [Authenticate several players](authenticate-users-batch.md): `POST /internal/users/authenticate/batch`
+- [Get a player's data](get-user-data.md): `GET /internal/users/{user_id}/data/{game_code}`

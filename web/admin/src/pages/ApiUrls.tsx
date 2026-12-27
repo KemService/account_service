@@ -7,7 +7,7 @@ type Endpoint = [method: string, path: string, auth: string, description: string
 const none = '—'
 const player = 'Bearer access_token'
 
-// Khớp với docs/api/client.md và docs/integration/matchmaking.md; thêm route thì thêm ở đây.
+// Khớp với docs/api/client/ và docs/api/service/; thêm route thì thêm ở đây.
 const userApi: Endpoint[] = [
   ['POST', '/api/v1/auth/register', none, 'Create a player account'],
   ['POST', '/api/v1/auth/login', none, 'Sign in and get tokens'],
