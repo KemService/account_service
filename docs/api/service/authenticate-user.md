@@ -4,7 +4,7 @@
 
 `POST /internal/users/authenticate`
 
-Checks a player's access token for one game and returns the player ID. Call it when a player connects to your service, with the token the game client sent you.
+Checks a player's access token for one game and returns the player ID and the session ID. Call it when a player connects to your service, with the token the game client sent you.
 
 ## Authentication
 
@@ -38,7 +38,10 @@ Content-Type: application/json; charset=utf-8
   "success": true,
   "error_code": "",
   "error_message": "",
-  "data": {"user_id": "0c4f2a9e-7b3d-4e51-9a86-2f1d5c7b8a30"}
+  "data": {
+    "user_id": "0c4f2a9e-7b3d-4e51-9a86-2f1d5c7b8a30",
+    "session_id": "8d1b6c40-2f97-4a3e-b0c5-6e9a1d4f7b22"
+  }
 }
 ```
 
@@ -47,6 +50,7 @@ Content-Type: application/json; charset=utf-8
 | Field | Type | Description |
 |---|---|---|
 | `user_id` | string (UUID) | The player ID. It never changes; use it as the key in your own storage. |
+| `session_id` | string (UUID) | The sign-in session. It stays the same when the client refreshes its tokens. Keep it to [check the player's status](check-player-status.md) later. |
 
 ## Errors
 
@@ -80,9 +84,10 @@ Content-Type: application/json; charset=utf-8
 - On every error `data` is `null`.
 - A bad player token gives **403**; 401 always means your own key is wrong.
 - This call returns no `user_data`; [read it separately](get-user-data.md).
-- A token stays usable until it expires or is revoked. To enforce a new ban or logout on long sessions, authenticate again periodically.
+- A token stays usable until it expires or is revoked. To enforce a new ban or logout on long sessions, [check the player's status](check-player-status.md) periodically.
 
 ## Related
 
+- [Check a player's status](check-player-status.md): `GET /internal/users/{user_id}/status/{game_code}`
 - [Authenticate several players](authenticate-users-batch.md): `POST /internal/users/authenticate/batch`
 - [Get a player's data](get-user-data.md): `GET /internal/users/{user_id}/data/{game_code}`

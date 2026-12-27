@@ -132,6 +132,15 @@ func (s store) byAccess(ctx context.Context, hash string) (string, string, error
 	return sessionID, playerID, err
 }
 
+// alive cho biết phiên của người chơi còn đăng nhập: chưa bị xóa và refresh token còn hạn.
+func (s store) alive(ctx context.Context, playerID, sessionID string) (bool, error) {
+	var ok bool
+	err := s.db.Q(ctx).QueryRow(ctx,
+		`SELECT EXISTS (SELECT 1 FROM player_sessions WHERE id=$1 AND player_id=$2 AND refresh_expires_at > now())`,
+		sessionID, playerID).Scan(&ok)
+	return ok, err
+}
+
 func (s store) touch(ctx context.Context, sessionID string) error {
 	_, err := s.db.Q(ctx).Exec(ctx,
 		`UPDATE player_sessions SET last_used_at=now() WHERE id=$1 AND last_used_at < now() - interval '1 minute'`, sessionID)

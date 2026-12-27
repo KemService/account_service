@@ -16,9 +16,15 @@ import (
 // Path là đường dẫn đã công bố trong docs/api/service/authenticate-user.md.
 const Path = "/internal/users/authenticate"
 
-// Sessions xác thực access token của người chơi.
+// Sessions xác thực access token và phiên của người chơi.
 type Sessions interface {
 	Authenticate(ctx context.Context, accessToken string) (sessionID, playerID string, err error)
+	CheckSession(ctx context.Context, playerID, sessionID string) error
+}
+
+// Players kiểm tra người chơi tồn tại và không bị lưu trữ.
+type Players interface {
+	LockActive(ctx context.Context, playerID string) error
 }
 
 // Games tìm game đang bật.
@@ -36,11 +42,13 @@ type Service struct {
 	Sessions Sessions
 	Games    Games
 	Bans     Bans
+	Players  Players
 }
 
 // Result là dữ liệu trả khi thành công.
 type Result struct {
-	UserID string `json:"user_id"`
+	UserID    string `json:"user_id"`
+	SessionID string `json:"session_id"`
 }
 
 // withoutData bỏ data của lỗi nghiệp vụ vì hợp đồng yêu cầu data = null.
@@ -52,31 +60,35 @@ func withoutData(err error) error {
 	return err
 }
 
-// player trả người chơi của access token.
-func (s *Service) player(ctx context.Context, accessToken string) (string, error) {
-	_, playerID, err := s.Sessions.Authenticate(ctx, accessToken)
-	if err != nil {
-		var f *fault.Error
-		if errors.As(err, &f) && f.Kind == fault.Unauthorized {
-			// Hợp đồng yêu cầu 403 cho token người chơi; 401 dành cho token dịch vụ.
-			return "", fault.New(fault.Forbidden, fault.CodeInvalidToken, "Your session is invalid or expired. Please sign in again.")
-		}
-		return "", err
+// sessionError đổi lỗi phiên của người chơi sang 403: 401 dành cho token dịch vụ.
+func sessionError(err error) error {
+	var f *fault.Error
+	if errors.As(err, &f) && f.Kind == fault.Unauthorized {
+		return fault.New(fault.Forbidden, fault.CodeInvalidToken, "Your session is invalid or expired. Please sign in again.")
 	}
-	return playerID, nil
+	return err
 }
 
-// allow trả kết quả xác thực nếu người chơi không bị cấm ở game.
-func (s *Service) allow(ctx context.Context, playerID, gameID string) (Result, error) {
-	if err := s.Bans.CheckGame(ctx, playerID, gameID); err != nil {
+// player trả phiên và người chơi của access token.
+func (s *Service) player(ctx context.Context, accessToken string) (Result, error) {
+	sessionID, playerID, err := s.Sessions.Authenticate(ctx, accessToken)
+	if err != nil {
+		return Result{}, sessionError(err)
+	}
+	return Result{UserID: playerID, SessionID: sessionID}, nil
+}
+
+// allow trả res nếu người chơi không bị cấm ở game.
+func (s *Service) allow(ctx context.Context, res Result, gameID string) (Result, error) {
+	if err := s.Bans.CheckGame(ctx, res.UserID, gameID); err != nil {
 		return Result{}, withoutData(err)
 	}
-	return Result{UserID: playerID}, nil
+	return res, nil
 }
 
 // Verify kiểm tra token, game và lệnh cấm theo đúng thứ tự đó.
 func (s *Service) Verify(ctx context.Context, accessToken, gameCode string) (Result, error) {
-	playerID, err := s.player(ctx, accessToken)
+	res, err := s.player(ctx, accessToken)
 	if err != nil {
 		return Result{}, err
 	}
@@ -84,7 +96,7 @@ func (s *Service) Verify(ctx context.Context, accessToken, gameCode string) (Res
 	if err != nil {
 		return Result{}, err
 	}
-	return s.allow(ctx, playerID, g.ID)
+	return s.allow(ctx, res, g.ID)
 }
 
 // verifyBatch xác thực nhiều token cho một game, mỗi phần tử một kết quả.
@@ -99,11 +111,11 @@ func (s *Service) verifyBatch(r *http.Request, gameID string, tokens []json.RawM
 			return nil, fault.Validation("access_token", "access_token is repeated in this request")
 		}
 		seen[*token] = true
-		playerID, err := s.player(r.Context(), *token)
+		res, err := s.player(r.Context(), *token)
 		if err != nil {
 			return nil, err
 		}
-		res, err := s.allow(r.Context(), playerID, gameID)
+		res, err = s.allow(r.Context(), res, gameID)
 		if err != nil {
 			return nil, err
 		}
@@ -113,6 +125,7 @@ func (s *Service) verifyBatch(r *http.Request, gameID string, tokens []json.RawM
 
 // Register gắn route nội bộ; guard yêu cầu SECRET_KEY.
 func (s *Service) Register(mux *http.ServeMux, guard func(http.HandlerFunc) http.HandlerFunc) {
+	s.registerStatus(mux, guard)
 	mux.HandleFunc("POST "+Path, guard(func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
 			AccessToken string `json:"access_token"`

@@ -19,6 +19,7 @@ import (
 	"github.com/KemService/account_service/internal/app"
 	"github.com/KemService/account_service/internal/platform/config"
 	"github.com/KemService/account_service/internal/platform/postgres"
+	"github.com/KemService/account_service/internal/platform/security"
 	"github.com/KemService/account_service/migrations"
 )
 
@@ -224,8 +225,13 @@ func TestPlayerSessionsAndContract(t *testing.T) {
 	if r := expect(t, verify(access, "unknown"), 404, "NOT_FOUND"); string(r.Data) != "null" {
 		t.Fatalf("data = %s", r.Data)
 	}
-	// Chỉ trả user_id; field cũ bị bỏ qua.
-	onlyID := fmt.Sprintf(`{"user_id":"%s"}`, first.Player.ID)
+	// Chỉ trả user_id và session_id; field cũ bị bỏ qua.
+	var sessionID string
+	if err := e.db.Pool.QueryRow(context.Background(),
+		`SELECT id FROM player_sessions WHERE access_hash=$1`, security.HashToken(access)).Scan(&sessionID); err != nil {
+		t.Fatal(err)
+	}
+	onlyID := fmt.Sprintf(`{"user_id":"%s","session_id":"%s"}`, first.Player.ID, sessionID)
 	old := expect(t, call(t, c, "POST", auth, secret, m{"access_token": access, "game_code": "chess", "read_user_data": true}), 200, "OK")
 	if string(old.Data) != onlyID {
 		t.Fatalf("data = %s", old.Data)

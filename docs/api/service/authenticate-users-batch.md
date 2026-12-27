@@ -43,7 +43,10 @@ Content-Type: application/json; charset=utf-8
       "success": true,
       "error_code": "",
       "error_message": "",
-      "data": {"user_id": "0c4f2a9e-7b3d-4e51-9a86-2f1d5c7b8a30"}
+      "data": {
+        "user_id": "0c4f2a9e-7b3d-4e51-9a86-2f1d5c7b8a30",
+        "session_id": "8d1b6c40-2f97-4a3e-b0c5-6e9a1d4f7b22"
+      }
     },
     {
       "success": false,
@@ -64,6 +67,7 @@ Content-Type: application/json; charset=utf-8
 | `[i].error_code` | string | `""` on success. |
 | `[i].error_message` | string | `""` on success. |
 | `[i].data.user_id` | string (UUID) | Player ID. `data` is `null` on failure. |
+| `[i].data.session_id` | string (UUID) | Sign-in session, used to [check the player's status](check-player-status.md) later. |
 
 ## Item error codes
 
@@ -105,4 +109,5 @@ Content-Type: application/json; charset=utf-8
 ## Related
 
 - [Authenticate a player](authenticate-user.md): `POST /internal/users/authenticate`
+- [Check the status of several players](check-players-status-batch.md): `POST /internal/status/{game_code}`
 - [Get data of several players](get-user-data-batch.md): `GET /internal/data/{game_code}`

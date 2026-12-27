@@ -172,7 +172,11 @@ func TestBatchAuthenticate(t *testing.T) {
 			value, data := got[i].ErrorCode, "null"
 			switch value {
 			case "":
-				value, data = w, fmt.Sprintf(`{"user_id":"%s"}`, w)
+				var v verified
+				if err := json.Unmarshal(got[i].Data, &v); err != nil || v.SessionID == "" {
+					t.Fatalf("item %d = %s", i, got[i].Data)
+				}
+				value, data = v.UserID, string(got[i].Data)
 			case "VALIDATION_ERROR":
 				data = `{"field":"access_token"}`
 			}

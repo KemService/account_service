@@ -235,6 +235,22 @@ func (s *Service) Authenticate(ctx context.Context, access string) (sessionID, p
 	return sessionID, playerID, s.store.touch(ctx, sessionID)
 }
 
+// CheckSession trả ErrInvalidToken nếu phiên không phải của người chơi, đã đăng xuất, bị thu hồi hoặc hết hạn.
+// Access token hết hạn không làm mất phiên. Không kiểm tra ban.
+func (s *Service) CheckSession(ctx context.Context, playerID, sessionID string) error {
+	if !httpx.IsUUID(sessionID) {
+		return ErrInvalidToken
+	}
+	ok, err := s.store.alive(ctx, playerID, sessionID)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return ErrInvalidToken
+	}
+	return nil
+}
+
 // checkPassword xác nhận mật khẩu hiện tại của người đã đăng nhập.
 // Tài khoản chỉ đăng nhập bằng mạng xã hội chưa có mật khẩu nên không phải nhập.
 func (s *Service) checkPassword(ctx context.Context, playerID, password string) error {

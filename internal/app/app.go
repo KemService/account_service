@@ -94,7 +94,7 @@ func Build(ctx context.Context, cfg *config.Config, db *postgres.DB) (Handlers, 
 	adminMux.Handle("/", webUI(cfg.AdminWebDir))
 
 	internal := http.NewServeMux()
-	(&verify.Service{Sessions: sessions, Games: games, Bans: bans}).Register(internal, keys.Guard)
+	(&verify.Service{Sessions: sessions, Games: games, Bans: bans, Players: players}).Register(internal, keys.Guard)
 	players.RegisterInternal(internal, keys.Guard, games)
 
 	for _, mux := range []*http.ServeMux{public, adminMux, internal} {

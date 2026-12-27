@@ -58,7 +58,7 @@ sequenceDiagram
     C->>S: connect with access_token
     S->>A: POST /internal/users/authenticate
     alt valid
-        A-->>S: user_id
+        A-->>S: user_id, session_id
         S-->>C: connected
     else INVALID_TOKEN, USER_BANNED, GAME_DISABLED
         A-->>S: 403
@@ -69,7 +69,7 @@ sequenceDiagram
 - [One player](authenticate-user.md) or [up to 20 at once](authenticate-users-batch.md).
 - Use `user_id` as the player key in your own storage.
 - Do not log the player's token.
-- On long connections, authenticate again from time to time so that a new ban or logout takes effect.
+- On long connections, keep `user_id` and `session_id` and check them from time to time, so that a new ban or logout takes effect: [one player](check-player-status.md) or [up to 20 at once](check-players-status-batch.md).
 
 ### 2. Read and write player data
 
@@ -100,7 +100,7 @@ sequenceDiagram
 
 ## Batch endpoints
 
-The three batch operations (authenticate, read data, write data) share these rules:
+The four batch operations (authenticate, check status, read data, write data) share these rules:
 
 1. The request returns HTTP 200 with `data` as an array: one result per element sent, in the same order.
 2. Each result has `success`, `error_code`, `error_message` and `data`. **Check `success` on every element**; a failed element does not stop the others.
@@ -112,7 +112,7 @@ The three batch operations (authenticate, read data, write data) share these rul
 | Situation | Reaction |
 |---|---|
 | 401 `UNAUTHORIZED` | Your key is wrong. Alert the operator; do not retry. |
-| 403 for a player (`INVALID_TOKEN`, `USER_BANNED`) | Reject that player only. |
+| 403 for a player (`INVALID_TOKEN`, `USER_BANNED`, `ACCOUNT_ARCHIVED`) | Reject that player only. |
 | 409 `DATA_CONFLICT` | Merge and retry. |
 | 500, 503, timeout or network failure | Retry with a growing delay. After a timed-out write, read first: it may have succeeded. |
 
