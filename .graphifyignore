@@ -1,0 +1,44 @@
+# Cấu hình agent / IDE — không phải source ứng dụng
+.claude/
+.codex/
+.cursor/
+.agents/
+
+# Web (Vite admin) — dependencies & build
+node_modules/
+web/admin/dist/
+*.tsbuildinfo
+
+# Go build & dependencies
+vendor/
+bin/
+go.work
+go.work.sum
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+
+# Lock file — không có giá trị cấu trúc cho graph
+package-lock.json
+yarn.lock
+pnpm-lock.yaml
+go.sum
+
+# Coverage & test artifacts
+coverage/
+*.out
+*.test
+coverage.html
+coverage.txt
+coverage.xml
+*.coverprofile
+profile.cov
+
+# Secrets
+.env
+.env.*
+
+# graphify output (đã được prune mặc định; giữ rõ ràng)
+graphify-out/
