@@ -14,7 +14,7 @@ A `SECRET_KEY` as `Authorization: Bearer <SECRET_KEY>`. The player's token is ne
 
 | Name | In | Type | Required | Description |
 |---|---|---|---|---|
-| `game_code` | body | string | yes | Game code declared on the Admin **Games** page. |
+| `game_code` | body | string | yes | Game code declared on the Admin **Games** page. Not case-sensitive. |
 | `items` | body | array | yes | At least one element. Only the first 20 are written. The whole body is at most 40 MB. |
 | `items[].user_id` | body | string (UUID) | yes | Player ID. |
 | `items[].user_data` | body | object | yes | Whole JSON object, within the game's size limit. |

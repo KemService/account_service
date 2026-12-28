@@ -64,7 +64,7 @@ CREATE INDEX player_sessions_player_idx ON player_sessions (player_id);
 
 CREATE TABLE games (
     id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    code       text NOT NULL UNIQUE,
+    code       text NOT NULL UNIQUE CHECK (code = lower(code)),
     name       text NOT NULL,
     active     boolean NOT NULL DEFAULT true,
     -- Giới hạn kích thước user_data (KB) của mỗi người chơi trong game.

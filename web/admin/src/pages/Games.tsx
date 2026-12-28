@@ -60,7 +60,7 @@ export function Games({ canWrite }: { canWrite: boolean }) {
         <Drawer title={<strong>Add a game</strong>} onClose={() => setAdding(false)}>
           <Form reset submit="Add game" icon={Plus} success="Game added."
             onSubmit={async (d) => { await api('POST', '/games', gameBody(d)); games.reload() }}>
-            <Field label="Game code (sent by clients and services)" icon={Hash} name="code" required maxLength={64} />
+            <Field label="Game code (sent by clients and services, saved in lowercase)" icon={Hash} name="code" required maxLength={64} />
             <Field label="Name" icon={Gamepad2} name="name" required maxLength={128} />
             <LimitField defaultValue={512} />
           </Form>

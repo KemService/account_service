@@ -15,7 +15,7 @@ A `SECRET_KEY` as `Authorization: Bearer <SECRET_KEY>`. The player's token is ne
 | Name | In | Type | Required | Description |
 |---|---|---|---|---|
 | `access_token` | body | string | yes | The player's access token. |
-| `game_code` | body | string | no | Game code declared on the Admin **Games** page. See [without a game code](#without-a-game-code). |
+| `game_code` | body | string | no | Game code declared on the Admin **Games** page. Not case-sensitive. See [without a game code](#without-a-game-code). |
 | `read_user_data` | body | boolean | no | `true` also returns the data of this player in this game. Needs `game_code`. Default `false`. |
 
 ### Without a game code

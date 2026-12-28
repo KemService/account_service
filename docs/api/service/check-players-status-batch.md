@@ -14,7 +14,7 @@ A `SECRET_KEY` as `Authorization: Bearer <SECRET_KEY>`.
 
 | Name | In | Type | Required | Description |
 |---|---|---|---|---|
-| `game_code` | body | string | yes | One game for all players. |
+| `game_code` | body | string | yes | One game for all players. Not case-sensitive. |
 | `items` | body | object array | yes | At least one element. Only the first 20 are processed. The whole body is at most 64 KB. |
 | `items[i].user_id` | body | string (UUID) | yes | `user_id` returned by authenticate. |
 | `items[i].session_id` | body | string (UUID) | yes | `session_id` returned by authenticate. |

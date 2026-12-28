@@ -15,7 +15,7 @@ A `SECRET_KEY` as `Authorization: Bearer <SECRET_KEY>`. The player's token is ne
 | Name | In | Type | Required | Description |
 |---|---|---|---|---|
 | `user_id` | body | string (UUID) | yes | Player ID, from [authenticate](authenticate-user.md). |
-| `game_code` | body | string | yes | Game code declared on the Admin **Games** page. |
+| `game_code` | body | string | yes | Game code declared on the Admin **Games** page. Not case-sensitive. |
 
 ## Request
 

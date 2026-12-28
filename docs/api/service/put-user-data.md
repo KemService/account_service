@@ -15,7 +15,7 @@ A `SECRET_KEY` as `Authorization: Bearer <SECRET_KEY>`. The player's token is ne
 | Name | In | Type | Required | Description |
 |---|---|---|---|---|
 | `user_id` | body | string (UUID) | yes | Player ID, from [authenticate](authenticate-user.md). |
-| `game_code` | body | string | yes | Game code declared on the Admin **Games** page. |
+| `game_code` | body | string | yes | Game code declared on the Admin **Games** page. Not case-sensitive. |
 | `user_data` | body | object | yes | A JSON object. Size limit per game (default 512 KB, at most 1024 KB), measured without whitespace. No `\u0000` characters. |
 | `version` | body | integer | yes | The version you last read; `0` if there is no data yet. |
 

@@ -632,6 +632,15 @@ func TestUserData(t *testing.T) {
 		expect(t, call(t, root, "PATCH", adm+"/games/"+chess.ID, "", m{"max_user_data_kb": kb}), 400, "VALIDATION_ERROR")
 	}
 	expect(t, call(t, root, "PATCH", adm+"/games/"+chess.ID, "", m{"max_user_data_kb": 1}), 200, "OK")
+	// Code lưu bằng chữ thường và tra cứu không phân biệt hoa thường.
+	upper := decode[struct {
+		Code string `json:"code"`
+	}](t, expect(t, call(t, root, "POST", adm+"/games", "", m{"code": "  GoMoku ", "name": "Gomoku"}), 201, "OK"))
+	if upper.Code != "gomoku" {
+		t.Fatalf("code = %q", upper.Code)
+	}
+	expect(t, call(t, root, "POST", adm+"/games", "", m{"code": "CHESS", "name": "Chess 2"}), 409, "GAME_CODE_TAKEN")
+	expect(t, call(t, c, "POST", api+"/me/data/read", one.AccessToken, m{"game_code": "ChEsS"}), 200, "OK")
 
 	save := api + "/me/data"
 	target := save + "/read"
@@ -688,6 +697,8 @@ func TestUserData(t *testing.T) {
 			m{"access_token": one.AccessToken, "game_code": "chess"})
 	}
 	expect(t, verify(), 200, "OK")
+	expect(t, call(t, c, "POST", e.internal.URL+"/internal/users/authenticate", secret,
+		m{"access_token": one.AccessToken, "game_code": "ChEsS"}), 200, "OK")
 
 	expect(t, call(t, root, "PATCH", adm+"/games/"+chess.ID, "", m{"active": false}), 200, "OK")
 	expect(t, call(t, c, "POST", target, one.AccessToken, chessData), 403, "GAME_DISABLED")

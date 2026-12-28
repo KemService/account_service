@@ -14,7 +14,7 @@ Replaces the **whole** JSON object for one game. It is not a merge: send every k
 
 | Name | In | Type | Required | Description |
 |---|---|---|---|---|
-| `game_code` | body | string | yes | Code of your game, given by the operator. |
+| `game_code` | body | string | yes | Code of your game, given by the operator. Not case-sensitive. |
 | `user_data` | body | object | yes | A JSON object. Size limit per game (default 512 KB, at most 1024 KB), measured without whitespace. No `\u0000` characters. |
 | `version` | body | integer | yes | The version you last read; `0` if there is no data yet. |
 

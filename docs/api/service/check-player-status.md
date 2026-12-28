@@ -17,7 +17,7 @@ A `SECRET_KEY` as `Authorization: Bearer <SECRET_KEY>`.
 | Name | In | Type | Required | Description |
 |---|---|---|---|---|
 | `user_id` | body | string (UUID) | yes | `user_id` returned by authenticate. |
-| `game_code` | body | string | yes | Game code declared on the Admin **Games** page. |
+| `game_code` | body | string | yes | Game code declared on the Admin **Games** page. Not case-sensitive. |
 | `session_id` | body | string (UUID) | yes | `session_id` returned by authenticate. |
 | `read_user_data` | body | boolean | no | `true` also returns the data of this player in this game. Default `false`. |
 

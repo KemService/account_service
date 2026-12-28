@@ -14,7 +14,7 @@ Reads the player's JSON data for one game. Each game has its own object.
 
 | Name | In | Type | Required | Description |
 |---|---|---|---|---|
-| `game_code` | body | string | yes | Code of your game, given by the operator. |
+| `game_code` | body | string | yes | Code of your game, given by the operator. Not case-sensitive. |
 
 ## Request
 

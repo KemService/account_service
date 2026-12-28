@@ -14,7 +14,7 @@ A `SECRET_KEY` as `Authorization: Bearer <SECRET_KEY>`. The player's token is ne
 
 | Name | In | Type | Required | Description |
 |---|---|---|---|---|
-| `game_code` | body | string | no | One game for all tokens. See [without a game code](#without-a-game-code). |
+| `game_code` | body | string | no | One game for all tokens. Not case-sensitive. See [without a game code](#without-a-game-code). |
 | `access_tokens` | body | string array | yes | At least one token. Only the first 20 are processed. The whole body is at most 64 KB. |
 | `read_user_data` | body | boolean | no | `true` also returns the data of every player in this game. Needs `game_code`. Default `false`. |
 

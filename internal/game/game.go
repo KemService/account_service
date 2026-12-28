@@ -24,7 +24,8 @@ const (
 	maxUserDataKB     = 1024
 )
 
-// Game là một game dùng dịch vụ tài khoản. Code là game_code mà client và dịch vụ gửi.
+// Game là một game dùng dịch vụ tài khoản. Code là game_code mà client và dịch vụ gửi,
+// luôn lưu bằng chữ thường.
 type Game struct {
 	ID            string    `json:"id"`
 	Code          string    `json:"code"`
@@ -109,9 +110,9 @@ func activeParam(r *http.Request) (*bool, error) {
 	}
 }
 
-// ActiveByCode trả game đang bật theo code; game đang tắt trả GAME_DISABLED.
+// ActiveByCode trả game đang bật theo code, không phân biệt hoa thường; game đang tắt trả GAME_DISABLED.
 func (s *Service) ActiveByCode(ctx context.Context, code string) (Game, error) {
-	return active(s.db.Q(ctx).QueryRow(ctx, `SELECT `+columns+` FROM games WHERE code=$1`, code))
+	return active(s.db.Q(ctx).QueryRow(ctx, `SELECT `+columns+` FROM games WHERE code=$1`, strings.ToLower(code)))
 }
 
 func active(row pgx.Row) (Game, error) {
@@ -143,7 +144,8 @@ func (s *Service) Create(ctx context.Context, code, name string, maxKB *int) (Ga
 		return Game{}, err
 	}
 	return scan(s.db.Q(ctx).QueryRow(ctx,
-		`INSERT INTO games (code, name, max_user_data_kb) VALUES ($1,$2,$3) RETURNING `+columns, code, name, limit))
+		`INSERT INTO games (code, name, max_user_data_kb) VALUES ($1,$2,$3) RETURNING `+columns,
+		strings.ToLower(code), name, limit))
 }
 
 // Update đổi tên, bật/tắt hoặc giới hạn user_data; code không đổi được.

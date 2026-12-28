@@ -6,7 +6,7 @@
 
 | Field | Notes |
 |---|---|
-| Game code | 1–64 characters of `a-z A-Z 0-9 . _ -`; clients and services send it. **Cannot be changed after creation** |
+| Game code | 1–64 characters of `a-z A-Z 0-9 . _ -`; saved in lowercase. Clients and services send it; upper and lower case match the same game. **Cannot be changed after creation** |
 | Name | 1–128 characters |
 | Max user data (KB) | Limit of `user_data` per player: 1–1024, default 512 |
 
