@@ -72,6 +72,8 @@ func Build(ctx context.Context, cfg *config.Config, db *postgres.DB) (Handlers, 
 	public := http.NewServeMux()
 	sessions.RegisterPublic(public)
 	players.RegisterPublic(public, sessions.Guard, games, bans, sessions.ConfirmPassword)
+	games.RegisterPublic(public, sessions.Guard)
+	bans.RegisterPublic(public, sessions.SessionGuard, games)
 
 	api := http.NewServeMux()
 	admins.Register(api)

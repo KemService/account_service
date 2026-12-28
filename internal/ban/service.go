@@ -32,15 +32,36 @@ func scan(row pgx.Row) (Ban, error) {
 	return b, err
 }
 
-// check trả lỗi USER_BANNED của lệnh kéo dài nhất còn hiệu lực; gameID nil chỉ xét toàn cục.
-func (s *Service) check(ctx context.Context, playerID string, gameID *string) error {
+// current trả lệnh còn hiệu lực đang áp dụng, nil nếu không có; gameID nil chỉ xét toàn cục.
+// Ban toàn cục được ưu tiên, rồi đến lệnh kéo dài nhất.
+func (s *Service) current(ctx context.Context, playerID string, gameID *string) (*Ban, error) {
 	b, err := scan(s.db.Q(ctx).QueryRow(ctx,
 		`SELECT `+columns+` FROM bans WHERE player_id=$1 AND (game_id IS NULL OR game_id=$2) AND `+activeCond+`
 		 ORDER BY (game_id IS NULL) DESC, expires_at DESC NULLS FIRST LIMIT 1`, playerID, gameID))
 	if postgres.NoRows(err) {
-		return nil
+		return nil, nil
 	}
 	if err != nil {
+		return nil, err
+	}
+	return &b, nil
+}
+
+// currentAll trả lệnh kéo dài nhất còn hiệu lực của mỗi phạm vi: toàn cục và từng game.
+func (s *Service) currentAll(ctx context.Context, playerID string) ([]Ban, error) {
+	rows, err := s.db.Q(ctx).Query(ctx,
+		`SELECT DISTINCT ON (game_id) `+columns+` FROM bans WHERE player_id=$1 AND `+activeCond+`
+		 ORDER BY game_id, expires_at DESC NULLS FIRST`, playerID)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Ban, error) { return scan(r) })
+}
+
+// check trả lỗi USER_BANNED của lệnh đang áp dụng; gameID nil chỉ xét toàn cục.
+func (s *Service) check(ctx context.Context, playerID string, gameID *string) error {
+	b, err := s.current(ctx, playerID, gameID)
+	if err != nil || b == nil {
 		return err
 	}
 	return b.Error()

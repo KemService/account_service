@@ -19,6 +19,10 @@ func (s *Service) session(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
+// SessionGuard chỉ yêu cầu đăng nhập, không chặn người bị ban.
+// Dành cho API người bị ban vẫn cần gọi.
+func (s *Service) SessionGuard(next http.HandlerFunc) http.HandlerFunc { return s.session(next) }
+
 // Guard yêu cầu đăng nhập và tài khoản không bị ban.
 func (s *Service) Guard(next http.HandlerFunc) http.HandlerFunc {
 	return s.session(func(w http.ResponseWriter, r *http.Request) {

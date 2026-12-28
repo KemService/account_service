@@ -218,6 +218,28 @@ func (s *Service) UserData(ctx context.Context, playerID, gameID string) (Snapsh
 	return s.store.userData(ctx, playerID, gameID)
 }
 
+// PlayedGames trả game người chơi đã có user_data, mới lưu trước, kể cả game đã tắt.
+func (s *Service) PlayedGames(ctx context.Context, games Games, playerID string) ([]PlayedGame, error) {
+	rows, err := s.store.playedGames(ctx, playerID)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]string, len(rows))
+	for i, d := range rows {
+		ids[i] = d.GameID
+	}
+	found, err := games.ByIDs(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]PlayedGame, len(rows))
+	for i, d := range rows {
+		g := found[d.GameID]
+		out[i] = PlayedGame{Code: g.Code, Name: g.Name, Active: g.Active, LastSavedAt: d.UpdatedAt}
+	}
+	return out, nil
+}
+
 // SaveUserData ghi đè user_data của một game và trả dạng đã lưu kèm version mới.
 // version là version đã đọc; đã cũ thì trả DATA_CONFLICT kèm bản hiện tại.
 // maxKB là giới hạn của game, tính trên JSON đã bỏ khoảng trắng.

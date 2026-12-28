@@ -18,9 +18,10 @@ type Bans interface {
 	BannedIDs(ctx context.Context) ([]string, error)
 }
 
-// Games tìm game đang bật.
+// Games tìm game đang bật và tra game theo id.
 type Games interface {
 	ActiveByCode(ctx context.Context, code string) (game.Game, error)
+	ByIDs(ctx context.Context, ids []string) (map[string]game.Game, error)
 }
 
 // GameBans kiểm tra lệnh cấm của một game.
@@ -97,6 +98,35 @@ func (s *Service) RegisterPublic(mux *http.ServeMux, guard func(http.HandlerFunc
 			return
 		}
 		httpx.OK(w, data)
+	}))
+	mux.HandleFunc("POST /api/v1/me/games/read", guard(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			GameCode string `json:"game_code"`
+		}
+		var g game.Game
+		err := httpx.Decode(r, &req)
+		if err == nil {
+			// Chỉ đọc nên ban theo game không chặn.
+			g, err = activeGame(r.Context(), games, req.GameCode)
+		}
+		var data Snapshot
+		if err == nil {
+			data, err = s.UserData(r.Context(), httpx.ActorFrom(r.Context()).ID, g.ID)
+		}
+		if err != nil {
+			httpx.Error(w, r, err)
+			return
+		}
+		// version 0 là chưa từng lưu user_data.
+		httpx.OK(w, map[string]any{"game_code": g.Code, "played": data.Version > 0})
+	}))
+	mux.HandleFunc("GET /api/v1/me/games", guard(func(w http.ResponseWriter, r *http.Request) {
+		items, err := s.PlayedGames(r.Context(), games, httpx.ActorFrom(r.Context()).ID)
+		if err != nil {
+			httpx.Error(w, r, err)
+			return
+		}
+		httpx.OK(w, map[string]any{"items": items})
 	}))
 	mux.HandleFunc("GET /api/v1/me", guard(func(w http.ResponseWriter, r *http.Request) {
 		p, err := s.Get(r.Context(), httpx.ActorFrom(r.Context()).ID)

@@ -15,7 +15,7 @@ Backend services use a different API: see the [Service API](../service/README.md
 Ask the operator of the Account Service for:
 
 - **Base URL**, written `<PUBLIC_URL>` in these docs, for example the operator's HTTPS address. `<public-host>` in the request examples is the host (and port) part of it. Operators see the value on the Admin **API URLs** page.
-- **Game code** of your game, used to read and write player data.
+- **Game code** of your game, used to read and write player data. Signed-in players can also [list the games](list-games.md).
 - **Enabled sign-in methods** (guest, Google, Facebook, Apple) and the client IDs registered for them.
 - For browser games: your origin added to `CORS_ALLOWED_ORIGINS`.
 
@@ -147,6 +147,10 @@ A player without a verified email cannot recover a lost password, so remind them
 
 [List sign-in methods](list-identities.md) to know whether to ask for the current password, which providers can be unlinked and whether the account is a guest. Offer [device management](list-sessions.md) and [logout](logout.md).
 
+#### Games and bans
+
+[List the games](list-games.md), show which ones the player [has played](list-played-games.md), and check [bans](list-bans.md) before offering a game.
+
 #### Account deletion
 
 App stores require it. Call [delete account](delete-account.md) with the confirmation that matches the account type, show `deletable_at`, then delete the stored tokens.
@@ -156,7 +160,7 @@ App stores require it. Call [delete account](delete-account.md) with the confirm
 | `error_code` | Handle globally by |
 |---|---|
 | `INVALID_TOKEN` | Refreshing once, then signing out |
-| `USER_BANNED` | Showing `error_message` and leaving the online features |
+| `USER_BANNED` | Showing `error_message` and leaving the online features. [Ban status](get-ban-status.md) still answers |
 | `RATE_LIMITED` | Waiting before the player may retry |
 | `INTERNAL_ERROR`, `SERVICE_UNAVAILABLE`, network failure | Offering a retry, with a growing delay |
 

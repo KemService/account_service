@@ -163,6 +163,20 @@ func (s store) gameData(ctx context.Context, playerID string) ([]GameData, error
 	})
 }
 
+// playedGames trả game người chơi đã có user_data, mới lưu trước.
+func (s store) playedGames(ctx context.Context, playerID string) ([]GameData, error) {
+	rows, err := s.db.Q(ctx).Query(ctx,
+		`SELECT game_id, updated_at FROM player_game_data WHERE player_id=$1 ORDER BY updated_at DESC, game_id`, playerID)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (GameData, error) {
+		var d GameData
+		err := r.Scan(&d.GameID, &d.UpdatedAt)
+		return d, err
+	})
+}
+
 func (s store) usernames(ctx context.Context, ids []string) (map[string]string, error) {
 	rows, err := s.db.Q(ctx).Query(ctx, `SELECT id::text, username FROM players WHERE id = ANY($1::uuid[])`, ids)
 	if err != nil {

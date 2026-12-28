@@ -42,6 +42,33 @@ type Notice struct {
 	ExpiresAt *time.Time `json:"expires_at"`
 }
 
+// Status là tình trạng ban người chơi tự xem; Ban nil khi không bị cấm.
+type Status struct {
+	Banned bool         `json:"banned"`
+	Ban    *ScopeNotice `json:"ban"`
+}
+
+// ScopeNotice là Notice kèm phạm vi: account hoặc game.
+type ScopeNotice struct {
+	Scope string `json:"scope"`
+	Notice
+}
+
+// GameNotice là lệnh cấm ở một game mà người chơi được biết.
+type GameNotice struct {
+	GameCode string `json:"game_code"`
+	Name     string `json:"name"`
+	Notice
+}
+
+// Overview là mọi lệnh cấm còn hiệu lực của người chơi; Account nil khi không bị ban toàn cục.
+type Overview struct {
+	Account *Notice      `json:"account"`
+	Games   []GameNotice `json:"games"`
+}
+
+func (b Ban) notice() Notice { return Notice{Reason: b.Reason, ExpiresAt: b.ExpiresAt} }
+
 // Error tạo lỗi USER_BANNED kèm lý do và thời hạn.
 func (b Ban) Error() *fault.Error {
 	until := "permanently"
@@ -55,6 +82,6 @@ func (b Ban) Error() *fault.Error {
 	return &fault.Error{
 		Kind: fault.Forbidden, Code: fault.CodeUserBanned,
 		Message: scope + until + ". Reason: " + b.Reason,
-		Data:    Notice{Reason: b.Reason, ExpiresAt: b.ExpiresAt},
+		Data:    b.notice(),
 	}
 }

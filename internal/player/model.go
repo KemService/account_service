@@ -56,6 +56,14 @@ type GameData struct {
 	UpdatedAt time.Time       `json:"updated_at"`
 }
 
+// PlayedGame là một game người chơi đã có user_data.
+type PlayedGame struct {
+	Code        string    `json:"code"`
+	Name        string    `json:"name"`
+	Active      bool      `json:"active"`
+	LastSavedAt time.Time `json:"last_saved_at"`
+}
+
 // Snapshot là user_data kèm version; chưa có dữ liệu là {} và version 0.
 type Snapshot struct {
 	UserData json.RawMessage `json:"user_data"`

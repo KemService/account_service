@@ -54,6 +54,16 @@ Base URL: `<PUBLIC_URL>` ([what it is](README.md#before-you-start)). "Token" mea
 |---|---|---|---|---|
 | `POST` | `/api/v1/me/delete` | Token | Request account deletion | [delete-account](delete-account.md) |
 
+## Games and bans
+
+| Method | Path | Auth | Description | Details |
+|---|---|---|---|---|
+| `GET` | `/api/v1/games` | Token | List available games | [list-games](list-games.md) |
+| `GET` | `/api/v1/me/games` | Token | List games you have played | [list-played-games](list-played-games.md) |
+| `POST` | `/api/v1/me/games/read` | Token | Check whether you have played a game | [get-played-game](get-played-game.md) |
+| `GET` | `/api/v1/me/bans` | Token | List your active bans | [list-bans](list-bans.md) |
+| `POST` | `/api/v1/me/ban/read` | Token | Check your ban status | [get-ban-status](get-ban-status.md) |
+
 ## Game data
 
 | Method | Path | Auth | Description | Details |

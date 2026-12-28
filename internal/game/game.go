@@ -97,6 +97,39 @@ func (s *Service) List(ctx context.Context, f Filter, page httpx.Page) ([]Game, 
 	return items, total, err
 }
 
+// PublicGame là phần của một game mà người chơi được biết.
+type PublicGame struct {
+	Code string `json:"code"`
+	Name string `json:"name"`
+}
+
+// ListActive trả mọi game đang bật, theo tên.
+func (s *Service) ListActive(ctx context.Context) ([]PublicGame, error) {
+	rows, err := s.db.Q(ctx).Query(ctx, `SELECT code, name FROM games WHERE active ORDER BY name, code`)
+	if err != nil {
+		return nil, err
+	}
+	// CollectRows luôn trả slice khác nil, kể cả khi không có dòng nào.
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[PublicGame])
+}
+
+// ByIDs trả game theo id, kể cả game đã tắt.
+func (s *Service) ByIDs(ctx context.Context, ids []string) (map[string]Game, error) {
+	rows, err := s.db.Q(ctx).Query(ctx, `SELECT `+columns+` FROM games WHERE id = ANY($1::uuid[])`, ids)
+	if err != nil {
+		return nil, err
+	}
+	games, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Game, error) { return scan(r) })
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]Game, len(games))
+	for _, g := range games {
+		out[g.ID] = g
+	}
+	return out, nil
+}
+
 // activeParam đọc status: rỗng, active hoặc disabled.
 func activeParam(r *http.Request) (*bool, error) {
 	switch status := r.URL.Query().Get("status"); status {
@@ -166,6 +199,18 @@ func (s *Service) Update(ctx context.Context, id string, name *string, active *b
 		`UPDATE games SET name=COALESCE($2,name), active=COALESCE($3,active),
 		 max_user_data_kb=COALESCE($4,max_user_data_kb) WHERE id=$1 RETURNING `+columns,
 		id, name, active, maxKB))
+}
+
+// RegisterPublic gắn route người chơi xem danh sách game; guard yêu cầu access token hợp lệ.
+func (s *Service) RegisterPublic(mux *http.ServeMux, guard func(http.HandlerFunc) http.HandlerFunc) {
+	mux.HandleFunc("GET /api/v1/games", guard(func(w http.ResponseWriter, r *http.Request) {
+		items, err := s.ListActive(r.Context())
+		if err != nil {
+			httpx.Error(w, r, err)
+			return
+		}
+		httpx.OK(w, map[string]any{"items": items})
+	}))
 }
 
 // RegisterAdmin gắn route quản lý game.
