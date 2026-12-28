@@ -1,12 +1,12 @@
 # Dependencies
 
-Versions pinned as of 2026-12-27. These tables must match `go.mod`, `web/admin/package.json` and `deploy/`.
+Versions pinned for `1.0.0-beta`, as of 2026-12-29. These tables must match `go.mod`, `web/admin/package.json` and `deploy/`.
 
 ## Tools and images
 
 | Component | Version | Declared in |
 |---|---|---|
-| Go (minimum) | 1.26.0 | `go.mod` |
+| Go (minimum) | 1.26.12 | `go.mod` |
 | Go build image | `golang:1.26.12-alpine` | `deploy/Dockerfile` |
 | Web build image (Node) | `node:24.24.0-alpine` | `deploy/Dockerfile` |
 | Runtime image | `gcr.io/distroless/static-debian12:nonroot` | `deploy/Dockerfile` |

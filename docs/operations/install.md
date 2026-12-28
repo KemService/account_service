@@ -16,7 +16,7 @@ Copy-Item .env.example .env
 Edit `.env` before running:
 
 - Change every `change_me` value. `POSTGRES_PASSWORD` may contain only letters and digits because it is inserted into the connection string.
-- Change `ADMIN_INIT_PASSWORD` too: the sample value is a real password that anyone who reads the repository knows.
+- Set `ADMIN_INIT_PASSWORD` (8–128 characters). It is empty in the sample, and the service does not start without it while the database has no admin.
 - Set `SECRETS_ENCRYPTION_KEY` now (needed to save the App Secret, Apple private key and SMTP password). Generate it with:
 
 ```powershell

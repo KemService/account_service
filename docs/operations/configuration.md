@@ -49,7 +49,7 @@ Numeric variables accept 1 to 1000000.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `ADMIN_INIT_USER` | `admin` (`.env.example` sets `admin_root`) | Root username: 3–64 characters of `a-z A-Z 0-9 . _ -` |
+| `ADMIN_INIT_USER` | `admin` | Root username: 3–64 characters of `a-z A-Z 0-9 . _ -` |
 | `ADMIN_INIT_PASSWORD` | empty | 8–128 characters. Required while the database has no admin |
 | `ADMIN_COOKIE_SECURE` | `false` | Set `true` when the Admin site runs over HTTPS |
 | `SECRETS_ENCRYPTION_KEY` | empty | 32 bytes in base64. When empty, secrets cannot be saved on the Admin site |

@@ -58,6 +58,28 @@ docker compose --env-file .env -f deploy/docker-compose.yml cp postgres:/tmp/acc
 
 The dump contains player data: do not commit it. `docker compose down -v` also deletes the database volume.
 
+### Restoring a dump
+
+This replaces everything in the current database. Stop the service, copy the dump in, restore it, then start the service again:
+
+```powershell
+docker compose --env-file .env -f deploy/docker-compose.yml stop account
+```
+
+```powershell
+docker compose --env-file .env -f deploy/docker-compose.yml cp ./account.dump postgres:/tmp/account.dump
+```
+
+```powershell
+docker compose --env-file .env -f deploy/docker-compose.yml exec postgres pg_restore -U account_user -d account --clean --if-exists --single-transaction /tmp/account.dump
+```
+
+```powershell
+docker compose --env-file .env -f deploy/docker-compose.yml start account
+```
+
+If you changed `POSTGRES_USER` or `POSTGRES_DB`, use your values after `-U` and `-d`. The dump must come from the same version of the service.
+
 ## Monitoring
 
 - `GET /healthz` exists on all three ports: 200 when the database is reachable, 503 when not. Compose uses it as the healthcheck (`account -healthcheck`).
@@ -72,4 +94,22 @@ docker compose --env-file .env -f deploy/docker-compose.yml logs -f account
 
 ## Upgrading
 
-Back up first, then rebuild and restart with the `up -d --build` command in [Installation](install.md). The service stops gracefully: it waits up to 10 seconds for running requests.
+1. Read the [changelog](../../CHANGELOG.md) for the new version.
+2. [Back up](#backups).
+3. Get the source of the new version:
+
+```powershell
+git fetch --tags
+```
+
+```powershell
+git checkout <version-tag>
+```
+
+4. Rebuild and restart with the `up -d --build` command in [Installation](install.md).
+
+**Between beta versions**, a schema change edits the first migration instead of adding one, so an existing database is not updated. When the changelog says the schema changed, recreate the database; its data is lost, and a dump from the older version does not fit the new schema.
+
+There are no down migrations. To go back to an older version, check out its tag and restore the backup made with it.
+
+The service stops gracefully: it waits up to 10 seconds for running requests.

@@ -2,6 +2,8 @@
 
 A shared account and authentication service for multiple games: registration, sign-in (password, Google, Facebook, Apple, guest), profiles, per-game player data, bans and an Admin site. Written in Go, with data in PostgreSQL and a React Admin site.
 
+> **Beta.** The current version is `1.0.0-beta`. The API and the database schema may still change between beta versions, and a schema change means recreating the database. Do not use it in production yet. See the [changelog](CHANGELOG.md).
+
 | Address | For | Reachable by default from | Port setting |
 |---|---|---|---|
 | `<PUBLIC_URL>` | Game clients | anywhere | `PUBLIC_PORT` |
@@ -18,7 +20,7 @@ You need Docker with Docker Compose.
 Copy-Item .env.example .env
 ```
 
-Change every `change_me` value and `ADMIN_INIT_PASSWORD` in `.env`, then:
+In `.env`, change every `change_me` value and set `ADMIN_INIT_PASSWORD` (8–128 characters), then:
 
 ```powershell
 docker compose --env-file .env -f deploy/docker-compose.yml up -d --build

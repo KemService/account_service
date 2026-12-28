@@ -23,5 +23,5 @@ Deleting a `players` row cascades to that player's avatar, sign-in methods, sess
 
 At startup (when `DB_MIGRATE_ON_START=true`), unapplied `.sql` files run in name order inside one transaction holding an advisory lock, and are recorded in `schema_migrations`.
 
-- **Before release:** change the schema by editing `001_init.sql` directly, without adding files. A file recorded as applied does not run again, so the database must be recreated.
-- **After release:** do not edit old migrations; add the next numbered file.
+- **Before the first stable release (`1.1.0`), including every beta:** change the schema by editing `001_init.sql` directly, without adding files. A file recorded as applied does not run again, so the database must be recreated. Say so in `CHANGELOG.md`.
+- **From `1.1.0` on:** do not edit old migrations; add the next numbered file.

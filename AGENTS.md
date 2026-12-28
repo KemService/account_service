@@ -10,7 +10,7 @@
 - Split by feature: `internal/<module>/`; infrastructure in `internal/platform/`; only `internal/app/` wires modules together.
 - A module owns its tables; to get another module's data, call it through an interface declared on the consumer side. Exception: foreign keys in migrations.
 - `platform/` does not import business modules. Do not create `utils`/`common` packages.
-- The service is not released yet: change the schema by editing `migrations/001_init.sql` directly, without adding files; recreate dev databases. After release, do not edit old migrations; add the next numbered file.
+- There is no stable release yet (beta versions do not count; the first stable one is `1.1.0`): change the schema by editing `migrations/001_init.sql` directly, without adding files; recreate dev databases, and note the schema change in `CHANGELOG.md`. From `1.1.0` on, do not edit old migrations; add the next numbered file.
 - A change to `/internal/users/authenticate` must keep the contract in `docs/api/service/authenticate-user.md`.
 - Adding, changing or removing a player API (public port) or service API (`/internal`) requires updating the list on the **API URLs** page (`web/admin/src/pages/ApiUrls.tsx`) in the same change, along with the docs in `docs/api/client/` or `docs/api/service/`: the API's own page, `endpoints.md`, `errors.md`.
 - Write all documentation in English.
