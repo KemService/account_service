@@ -77,15 +77,21 @@ export function Tabs({ tabs }: { tabs: { label: string; icon: LucideIcon; view: 
   )
 }
 
-export function Avatar({ name, large }: { name: string; large?: boolean }) {
-  return <span className={large ? 'avatar large' : 'avatar'} aria-hidden="true">{name.slice(0, 1)}</span>
+// Chưa có ảnh hoặc tải lỗi thì hiện chữ cái đầu.
+export function Avatar({ name, large, src }: { name: string; large?: boolean; src?: string }) {
+  const [failed, setFailed] = useState('')
+  return (
+    <span className={large ? 'avatar large' : 'avatar'} aria-hidden="true">
+      {src && src !== failed ? <img src={src} alt="" onError={() => setFailed(src)} /> : name.slice(0, 1)}
+    </span>
+  )
 }
 
 // Ô đầu bảng: avatar, tên chính và dòng phụ.
-export function Identity({ name, sub, large }: { name: string; sub?: ReactNode; large?: boolean }) {
+export function Identity({ name, sub, large, src }: { name: string; sub?: ReactNode; large?: boolean; src?: string }) {
   return (
     <span className="identity">
-      <Avatar name={name} large={large} />
+      <Avatar name={name} large={large} src={src} />
       <span>
         <strong>{name}</strong>
         {sub && <span className="muted">{sub}</span>}

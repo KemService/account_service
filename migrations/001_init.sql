@@ -18,6 +18,13 @@ CREATE UNIQUE INDEX players_email_uq ON players (lower(email)) WHERE email <> ''
 CREATE INDEX players_email_idx ON players (lower(email)) WHERE email <> '';
 CREATE INDEX players_archived_idx ON players (archived_at) WHERE archived_at IS NOT NULL;
 
+-- Ảnh đại diện: JPEG tối đa 256x256.
+CREATE TABLE player_avatars (
+    player_id  uuid PRIMARY KEY REFERENCES players (id) ON DELETE CASCADE,
+    image      bytea NOT NULL,
+    updated_at timestamptz NOT NULL DEFAULT now()
+);
+
 -- Yêu cầu xóa dữ liệu từ Facebook. player_id NULL là đã xử lý xong.
 CREATE TABLE data_deletions (
     code       text PRIMARY KEY,

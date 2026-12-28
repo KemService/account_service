@@ -45,6 +45,9 @@ Base URL: `<PUBLIC_URL>` ([what it is](README.md#before-you-start)). "Token" mea
 |---|---|---|---|---|
 | `GET` | `/api/v1/me` | Token | Get the profile | [get-profile](get-profile.md) |
 | `PATCH` | `/api/v1/me` | Token | Change display name or email | [update-profile](update-profile.md) |
+| `GET` | `/api/v1/me/avatar` | Token | Get the avatar as a JPEG file | [get-avatar](get-avatar.md) |
+| `PUT` | `/api/v1/me/avatar` | Token | Upload an avatar | [put-avatar](put-avatar.md) |
+| `DELETE` | `/api/v1/me/avatar` | Token | Remove the avatar | [delete-avatar](delete-avatar.md) |
 | `POST` | `/api/v1/me/email/verification` | Token | Email a verification code | [request-email-verification](request-email-verification.md) |
 | `POST` | `/api/v1/me/email/verify` | Token | Verify the email with the code | [verify-email](verify-email.md) |
 

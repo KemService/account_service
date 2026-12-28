@@ -12,6 +12,7 @@ import (
 	"github.com/KemService/account_service/internal/platform/fault"
 	"github.com/KemService/account_service/internal/platform/httpx"
 	"github.com/KemService/account_service/internal/platform/postgres"
+	"github.com/KemService/account_service/internal/platform/ratelimit"
 	"github.com/KemService/account_service/internal/platform/validate"
 )
 
@@ -28,11 +29,12 @@ type Retention interface {
 type Service struct {
 	store     store
 	retention Retention
+	limiter   *ratelimit.Limiter
 }
 
 // NewService tạo Service.
-func NewService(db *postgres.DB, retention Retention) *Service {
-	return &Service{store: store{db}, retention: retention}
+func NewService(db *postgres.DB, retention Retention, limiter *ratelimit.Limiter) *Service {
+	return &Service{store: store{db}, retention: retention, limiter: limiter}
 }
 
 // NormalizeUsername đưa username về dạng lưu trữ.

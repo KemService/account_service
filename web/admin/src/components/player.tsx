@@ -77,7 +77,7 @@ export function PlayerDrawer({ id, canWrite, onChanged, onClose }: {
   return createPortal(
     <Drawer onClose={onClose}
       title={player
-        ? <><Identity large name={player.username} sub={player.display_name} />{status(player)}</>
+        ? <><Identity large name={player.username} sub={player.display_name} src={`/api/admin/players/${player.id}/avatar`} />{status(player)}</>
         : <strong>Player</strong>}>
       {found.status}
       {player === null && <p className="muted">This player no longer exists.</p>}

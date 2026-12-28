@@ -136,6 +136,7 @@ func (s *Service) RegisterPublic(mux *http.ServeMux, guard func(http.HandlerFunc
 		}
 		httpx.OK(w, p)
 	}))
+	s.registerAvatar(mux, guard)
 	mux.HandleFunc("PATCH /api/v1/me", guard(func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
 			Profile
@@ -367,6 +368,7 @@ func (s *Service) RegisterAdmin(mux *http.ServeMux, guard httpx.Guard, audit htt
 		httpx.OK(w, httpx.List[DataEntry]{Items: entries, Total: total, Page: page})
 	}))
 
+	s.registerAdminAvatar(mux, guard)
 	mux.HandleFunc("GET /api/admin/players/{id}/data", guard.Read(func(w http.ResponseWriter, r *http.Request) {
 		id, err := httpx.ID(r, "id")
 		var data []GameData

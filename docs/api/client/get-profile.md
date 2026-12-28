@@ -4,7 +4,7 @@
 
 `GET /api/v1/me`
 
-Returns the profile of the signed-in player.
+Returns the profile of the signed-in player. The avatar has [its own endpoint](get-avatar.md).
 
 ## Authentication
 
@@ -81,4 +81,5 @@ Content-Type: application/json; charset=utf-8
 ## Related
 
 - [Update the profile](update-profile.md): `PATCH /api/v1/me`
+- [Get the avatar](get-avatar.md): `GET /api/v1/me/avatar`
 - [List sign-in methods](list-identities.md): `GET /api/v1/auth/identities`

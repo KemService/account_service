@@ -2,7 +2,7 @@
 
 ## Looking up
 
-- **Management → Players:** filter by ID, name or username, email, status, guests (**Guests only**), join date. Open a player to see the profile, sign-in methods and sessions.
+- **Management → Players:** filter by ID, name or username, email, status, guests (**Guests only**), join date. Open a player to see the avatar, profile, sign-in methods and sessions. Admins cannot change or remove an avatar.
 - **Management → Game data:** view `user_data` by player, game and update date.
 
 `user_data` is written by both the player's client and game services, and the Account Service does not check its content. Do not treat it as proof of cheating or as a real balance.

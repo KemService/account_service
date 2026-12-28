@@ -6,7 +6,7 @@ PostgreSQL. The schema is in `migrations/001_init.sql`, embedded in the binary.
 
 | Module | Tables |
 |---|---|
-| `player` | `players`, `player_game_data` |
+| `player` | `players`, `player_avatars`, `player_game_data` |
 | `auth` | `player_credentials`, `player_sessions`, `email_codes`, `data_deletions` |
 | `social` | `social_providers` |
 | `mailer` | `smtp_settings` |
@@ -17,7 +17,7 @@ PostgreSQL. The schema is in `migrations/001_init.sql`, embedded in the binary.
 | `settings` | `app_settings` |
 | `audit` | `audit_logs` |
 
-Deleting a `players` row cascades to that player's sign-in methods, sessions, email codes, `user_data` and bans.
+Deleting a `players` row cascades to that player's avatar, sign-in methods, sessions, email codes, `user_data` and bans.
 
 ## Migrations
 

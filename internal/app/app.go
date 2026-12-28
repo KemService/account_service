@@ -44,7 +44,7 @@ func Build(ctx context.Context, cfg *config.Config, db *postgres.DB) (Handlers, 
 	limiter := ratelimit.New()
 	auditLog := audit.NewService(db)
 	appSettings := settings.NewService(db)
-	players := player.NewService(db, appSettings)
+	players := player.NewService(db, appSettings, limiter)
 	games := game.NewService(db)
 	bans := ban.NewService(db)
 	keys := servicekey.NewService(db)
